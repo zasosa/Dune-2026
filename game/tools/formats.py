@@ -38,7 +38,7 @@ def shp(frames,w,h):
 def tmp(terrain,rgb,index,ramp=0,height=0):
     """One 60x30 cell."""
     rows=[4*(i+1) for i in range(15)]+[4*(14-i) for i in range(14)]
-    d=bytes([index])*900+b''.join(bytes([30-y])*r for y,r in enumerate(rows))   # depth: each row lies one step nearer
+    d=bytes([index])*900+b''.join(bytes([70-y])*r for y,r in enumerate(rows))   # depth: each row lies one step nearer; the flat ground stays well behind everything that stands on it
     cell=struct.pack('<iiIIIiiIII',0,0,0,52+900,0,0,0,0,0,2)+bytes([height,terrain,ramp,*rgb,*rgb,0,0,0])
     return struct.pack('<IIII',1,1,60,30)+struct.pack('<I',20)+cell+d
 

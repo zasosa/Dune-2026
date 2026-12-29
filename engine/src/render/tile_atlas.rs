@@ -497,6 +497,7 @@ fn blit_depth(depth_buf: &mut [u8], atlas_width: u32, px: u32, py: u32, tile: &T
     let aw = atlas_width as usize;
     let px = px as usize;
     let py = py as usize;
+    let farthest: u8 = tile.depth.iter().copied().max().unwrap_or(0);
     for y in 0..th {
         let src_start: usize = y * tw;
         let src_end: usize = src_start + tw;
@@ -504,6 +505,15 @@ fn blit_depth(depth_buf: &mut [u8], atlas_width: u32, px: u32, py: u32, tile: &T
         let dst_end: usize = dst_start + tw;
         if src_end <= tile.depth.len() && dst_end <= depth_buf.len() {
             depth_buf[dst_start..dst_end].copy_from_slice(&tile.depth[src_start..src_end]);
+            // Sunrift: a painted tile picture can reach a pixel past the
+            // tile's own depth rows. Those pixels lie as far back as the
+            // tile's farthest row, or thin lines of ground show through
+            // vehicles and walls at every tile seam.
+            for x in 0..tw {
+                if depth_buf[dst_start + x] == 0 {
+                    depth_buf[dst_start + x] = farthest;
+                }
+            }
         }
     }
 }
