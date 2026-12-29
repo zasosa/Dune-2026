@@ -1,0 +1,96 @@
+//! VERA's Game Options box over the skirmish page
+//! (`ui::skirmish_shell::game_options`), drawn with the online lobby's box art,
+//! profile-driven sliders and checkboxes, pager, and inline Superweapons page.
+
+use super::SkirmishShellChromeAtlas;
+use super::chrome::type3_button_frames;
+use super::gui_paint::{ButtonArt, GuiStyle, POPUP_DEPTHS, paint_gui_with};
+use crate::app::frontend::shell_art::ShellArt;
+use crate::app::types::ImeState;
+use crate::app::strings::Strings;
+use crate::render::batch::SpriteInstance;
+use crate::render::bit_font::BitFont;
+use crate::render::hud_paint::Material;
+use crate::render::shell_paint;
+use crate::render::shell_text::ShellTextDraw;
+use crate::ui::shell::controller::DialogController;
+use crate::ui::skirmish_shell::SkirmishShellState;
+use crate::ui::skirmish_shell::game_options::{
+    GameOptionsLayout, superweapon_row_of_label, sync,
+};
+
+/// The open box's art and controls, then its text, over the page: the
+/// box's widgets ([`crate::ui::skirmish_shell::game_options::sync`]) through
+/// the shared painter.
+pub(super) fn push_game_options_box(
+    sprites: &mut Vec<SpriteInstance>,
+    texts: &mut Vec<ShellTextDraw>,
+    ime: &ImeState,
+    bit_font: &BitFont,
+    shell_art: &ShellArt,
+    shell: &SkirmishShellState,
+    dialogs: &mut DialogController,
+    rules: Option<&crate::rules::ruleset::RuleSet>,
+    strings: &Strings,
+    atlas: &SkirmishShellChromeAtlas,
+    layout: &GameOptionsLayout,
+) {
+    let Some(open) = shell.game_options() else {
+        return;
+    };
+    let Some(root) = sync(dialogs, &open, layout) else {
+        return;
+    };
+    let gui = dialogs.gui();
+    let scale = layout.scale;
+    sprites.extend(shell_paint::paint_modal_sprites(
+        atlas
+            .ra2_dialog_background
+            .or_else(|| atlas.mode_two_dialog_background(None)),
+        type3_button_frames(atlas),
+        layout.dialog,
+        &[],
+        scale,
+        POPUP_DEPTHS,
+    ));
+    let superweapon_captions: Vec<String> = open
+        .superweapons()
+        .map(|sw| {
+            sw.rows()
+                .iter()
+                .map(|row| {
+                    strings
+                        .table()
+                        .and_then(|csf| csf.get(&row.label))
+                        .map(str::to_owned)
+                        .unwrap_or_else(|| row.name.clone())
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let text_of = |id: i32| {
+        let index = superweapon_row_of_label(id)?;
+        superweapon_captions.get(index).cloned()
+    };
+    let widgets = paint_gui_with(
+        ime,
+        bit_font,
+        shell_art,
+        dialogs,
+        rules,
+        strings,
+        atlas,
+        gui,
+        root,
+        scale,
+        &[],
+        GuiStyle {
+            buttons: ButtonArt::ModalSliced,
+            text_of: Some(&text_of),
+            grey_disabled_sliced_buttons: true,
+            ..Default::default()
+        },
+    );
+    sprites.extend(widgets.lane(Material::Controls).copied());
+    texts.extend(widgets.texts);
+}

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Sunrift
+GenericName=Real-time strategy game
+Comment=Build a base, mine ember and fight for the desert
+Exec=sunrift
+Icon=sunrift
+Terminal=false
+Categories=Game;StrategyGame;
+StartupWMClass=sunrift

@@ -1,0 +1,291 @@
+//! Sprite animation system — tracks per-entity animation state and frame timing.
+//!
+//! Manages animation sequences (stand, walk, attack, die) for SHP sprite entities.
+//! Each entity with an `Animation` component has a current sequence, frame index,
+//! and reached-frame counter. The sprite pass advances frames and
+//! follows each completed sequence's transition.
+//!
+//! ## SHP frame layout
+//! Infantry SHP files pack multiple sequences contiguously:
+//! - Stand: 1 frame × 8 facings = frames 0–7
+//! - Walk: 6 frames × 8 facings = frames 8–55
+//! - Idle1: 15 frames (non-directional) = frames 56–70
+//! - Die1: 15 frames (non-directional) = frames 86–100
+//!
+//! For directional sequences (facings > 1):
+//!   `shp_frame = start + facing_index * frame_count + frame_within_sequence`
+//! For non-directional sequences:
+//!   `shp_frame = start + frame_within_sequence`
+//!
+//! ## Auto-transitions
+//! - Attack sequence finishes → switch to Stand (TransitionTo)
+//! - Die sequence finishes → hold last frame (HoldLast)
+//!
+//! Motion switches no sequence: Infantry's Doing/Stage owns its own, and the
+//! Unit SHP draw picks Walk or Stand by the locomotor's Is_Moving.
+//!
+//! ## Dependency rules
+//! - Part of sim/ — reads entity, movement and rules state, and re-exports the
+//!   rules-owned sequence vocabulary below.
+//! - sim/ NEVER depends on render/, ui/, audio/, net/.
+
+// Immutable sequence vocabulary and catalog construction are rules-owned
+// (`rules::animation_sequence`, F04); sim re-exports the types so runtime
+// consumers and serialized components keep their existing paths.
+pub use crate::rules::animation_sequence::{
+    FacingSlots, FootBodyCadence, LoopMode, SequenceDef, SequenceKind, SequenceSet,
+    default_building_sequences, default_infantry_sequences,
+};
+pub use vera20k_sim_world::sim::animation_state::infantry_facing_slot;
+use vera20k_sim_world::sim::animation_state::resolve_shp_frame_parts;
+pub use vera20k_sim_world::sim::animation_state::{ShpFrameDefinition, resolve_shp_frame};
+use vera20k_sim_world::sim::animation_state::{VEHICLE_FACING_SLOTS, vehicle_facing_slot};
+
+pub(crate) use vera20k_sim_world::sim::animation_state::snap_completion_facing;
+pub use vera20k_sim_world::sim::animation_state::{
+    Animation, BodyFrameCounter, UnitDeathCounter, UnitFiringCounter, advance_animation,
+    tick_foot_body_frame_counter,
+};
+
+/// One SHP Unit block's image: its start, the bucket times the block's
+/// frames, and the step within it (`0x0073C65B..0x0073C71D`).
+fn vehicle_block_frame(def: &SequenceDef, slot: i32, frame_index: i32) -> i32 {
+    resolve_shp_frame_parts(
+        i32::from(def.start_frame),
+        i32::from(def.frame_count),
+        i32::from(def.facing_multiplier),
+        slot,
+        frame_index,
+    )
+}
+
+/// Admitted Unit7363C9..7363DE, before Hunt/Ready/Foot AI. Entry lifecycle,
+/// Tube and Temporal gates belong to the existing Unit AI caller.
+pub(crate) fn tick_unit_firing_counter(counter: &mut UnitFiringCounter) {
+    counter.advance();
+}
+
+/// Successful Unit741410..741421, after the base FireAt/LimboLaunch tail.
+/// Stock DRON retains native FiringSyncFrame0/1=-1. The sync-gated primary
+/// arm remains unrepresented with the existing fire-error reader; this writer
+/// covers the represented, unsynchronized Unit types, not that dormant arm.
+pub(crate) fn commit_unit_firing_counter(counter: &mut UnitFiringCounter, firing_frames: i8) {
+    counter.seed(firing_frames);
+}
+
+/// Body and sound use the same motion sample taken after the locomotor ran.
+/// A positive height can override the ordinary rates for Ares or deployment.
+pub(crate) fn foot_body_frame_due(
+    entity: &crate::sim::game_entity::GameEntity,
+    status: crate::sim::entity_store::HotStatus,
+    has_attack_target: bool,
+    moving: bool,
+    cadence: FootBodyCadence,
+    hover_attack: bool,
+    deploy_to_land: bool,
+    air_rate: i32,
+    terrain: Option<&crate::map::resolved_terrain::ResolvedTerrainGrid>,
+    binary_frame: u32,
+) -> bool {
+    if !entity.category().is_foot()
+        || status.is_dying()
+        || !status.is_object_alive()
+        || status.in_limbo()
+        || entity.is_falling_down()
+    {
+        return false;
+    }
+
+    if entity.locomotor.is_none()
+        || entity.lift().swap_active()
+        || status.is_warped_out()
+        || entity.is_warping_in()
+    {
+        return false;
+    }
+    // A zero divisor never advances a rate, including malformed WalkRate.
+    let due = |rate: i32| rate != 0 && (binary_frame as i32).wrapping_rem(rate) == 0;
+    let above_ground = || {
+        crate::sim::movement::air_movement::current_fly_height(entity, status.on_bridge(), terrain)
+            > 0
+    };
+    if air_rate != 0 && above_ground() {
+        return due(air_rate);
+    }
+    let walking = moving
+        || (hover_attack
+            && has_attack_target
+            && entity.category().is_unit()
+            && !entity.is_fully_deployed());
+    (walking && due(cadence.walk_rate))
+        || (!moving && due(cadence.idle_rate))
+        || (deploy_to_land && air_rate == 0 && above_ground())
+}
+
+/// The facing bucket an SHP Unit's body draws (`UnitClass::Draw_Body_And_Turret`
+/// `0x0073C613..0x0073C64B`), from the actual type's `Facings=` (UnitType
+/// `+0xE3C`) and PrimaryFacing's current 16-bit facing. A disguised Unit
+/// (vt+0xC4) draws bucket 0.
+///
+/// Stock gamemd buckets only an eight-facing type:
+/// `(((facing >> 12) + 1) >> 1) + 1 & 7`; any other count draws bucket 0.
+/// Ares 3.0 `UnitClass_DrawSHP_FacingsA` (hook `0x0073C613`, Ares.dll
+/// `0x10047FE0`, resuming at `0x0073C64B`) buckets any count of at least 8:
+/// with `n = floor(log2(Facings))`, `(((facing + 0x2000) >> (15 - n)) + 1) >> 1`
+/// masked to `2^n - 1`, which is the stock value for 8. A count below 8, or
+/// not positive, draws bucket 0. From `n = 16` the hook neither shifts nor
+/// masks. `facing` is PrimaryFacing's current value: stock reads it through
+/// FacingClass::Current (`0x004C93D0`, called at `0x0073C636`); the Ares hook
+/// through its own inline copy (`0x10048064..0x10048102`,
+/// [`FacingClass::current_ares`](crate::sim::movement::FacingClass::current_ares)).
+pub fn shp_vehicle_facing_slot(facings: i32, facing: u16, disguised: bool, ares: bool) -> i32 {
+    if disguised {
+        return 0;
+    }
+    if !ares {
+        return if facings == i32::from(VEHICLE_FACING_SLOTS) {
+            i32::from(vehicle_facing_slot((facing >> 8) as u8))
+        } else {
+            0
+        };
+    }
+    let count = u32::try_from(facings).unwrap_or(0);
+    crate::util::direction_tables::ares_facing_bucket(count, facing) as i32
+}
+
+/// Unit73C64B..73C725: an active firing counter precedes Stand/Walk and
+/// advances one image per two counter steps, in descending image order,
+/// with no bound
+/// ([`ShpVehicleFireFrames::image`](crate::rules::animation_sequence::ShpVehicleFireFrames::image)).
+/// The persistent Foot counter continues to own Stand/Walk. A still body
+/// with no `IdleRate=` and a running death counter draws its death image
+/// instead of Stand (`0x0073C6AD..0x0073C6D3`), and one whose Foot
+/// occupation enable is clear draws its bare bucket. `set` is the type whose
+/// frame layout the draw reads (`UnitType+0x6C4`, or the Ares water type,
+/// see `UnitClass_DrawSHP_ChangeType1`), and `slot` its facing bucket
+/// ([`shp_vehicle_facing_slot`]); each block multiplies the bucket by its
+/// own frame count (`0x0073C65B..0x0073C71D`).
+pub fn resolve_shp_vehicle_body_frame(
+    set: &SequenceSet,
+    slot: i32,
+    body_frame_counter: u32,
+    firing_counter: i32,
+    death_counter: i32,
+    locomotor_is_moving: bool,
+    occupation_enabled: bool,
+) -> Option<u16> {
+    let cadence = set.shp_vehicle_cadence()?;
+    if firing_counter >= 0 {
+        return u16::try_from(set.shp_vehicle_fire()?.image(slot, firing_counter)).ok();
+    }
+    let sequence = if locomotor_is_moving || cadence.idle_rate != 0 {
+        SequenceKind::Walk
+    } else if death_counter >= 0 {
+        return u16::try_from(set.shp_vehicle_death()?.image(death_counter)).ok();
+    } else if !occupation_enabled {
+        // `0x0073C6D5..0x0073C6DD`: with the Foot occupation enable
+        // (`+0x6B6`) clear, the image is the bare facing bucket.
+        return u16::try_from(slot).ok();
+    } else {
+        SequenceKind::Stand
+    };
+    let def = set.get(&sequence)?;
+    let frame_index = if sequence == SequenceKind::Walk && def.frame_count != 0 {
+        (body_frame_counter % u32::from(def.frame_count)) as u16
+    } else {
+        0
+    };
+    u16::try_from(vehicle_block_frame(def, slot, i32::from(frame_index))).ok()
+}
+
+/// Living sprite animations run at frame end. The object scheduler alone
+/// advances dying actors, allowing their removal during the scheduled turn.
+pub(crate) fn tick_non_dying_animations(
+    entities: &mut crate::sim::entity_store::EntityStore,
+    rules: &crate::rules::ruleset::RuleSet,
+    game_options: &crate::sim::game_options::GameOptions,
+    interner: &crate::sim::intern::StringInterner,
+    binary_frame: u32,
+) {
+    use crate::map::entities::EntityCategory::{Aircraft, Unit};
+
+    entities.for_each_entry_mut(
+        |category| matches!(category, Unit | Aircraft),
+        |entry| {
+            // Skip actors without a sprite clock before loading their other components.
+            if !entry.has_animation() {
+                return;
+            }
+            let status = entry.status();
+            let entity = entry.get();
+            if status.is_dying()
+                || entity.ai_frozen(status)
+                || crate::sim::movement::infantry_action::doing_owns_sequence(entity)
+            {
+                return;
+            }
+
+            let type_ref = entity.type_ref();
+            let category = entity.category();
+            let object_category = match category {
+                Unit => crate::rules::object_type::ObjectCategory::Vehicle,
+                Aircraft => crate::rules::object_type::ObjectCategory::Aircraft,
+                _ => unreachable!("filter only admits Unit and Aircraft"),
+            };
+            let (anim, facing) = entry.into_sprite_mut();
+            let Some(set) = (match interner.type_handle_in_category(type_ref, object_category, rules)
+            {
+                Some(handle) => rules.animation_sequence_by_handle(handle),
+                None => interner.animation_sequence(type_ref, rules),
+            }) else {
+                return;
+            };
+            let Some(def) = set.get(&anim.sequence()) else {
+                return;
+            };
+            // Unit Stand and Walk images use the persistent body counter.
+            if category == Unit
+                && set.shp_vehicle_cadence().is_some()
+                && matches!(anim.sequence(), SequenceKind::Stand | SequenceKind::Walk)
+            {
+                return;
+            }
+            if let Some(next) = advance_animation(anim, def, game_options) {
+                if let Some(target) = def.completion_facing {
+                    snap_completion_facing(facing, target, binary_frame);
+                }
+                anim.switch_to(next);
+            }
+        },
+    );
+}
+
+/// Advance one dying object's death sequence during its own scheduler turn.
+/// Missing animation/type/sequence data takes the immediate-finish path used
+/// by the prior app-owned completion fallback.
+/// VERA-only: steps a death sequence kept in the store while an object is
+/// marked dying (`TerminalLifetime`).
+pub(crate) fn tick_dying_animation(
+    animation: Option<&mut Animation>,
+    sequence_set: Option<&SequenceSet>,
+    game_options: &crate::sim::game_options::GameOptions,
+) -> bool {
+    let Some(anim) = animation else {
+        return true;
+    };
+    if anim.finished() {
+        return true;
+    }
+    let Some(seq_set) = sequence_set else {
+        return true;
+    };
+    let Some(def) = seq_set.get(&anim.sequence()) else {
+        return true;
+    };
+    advance_animation(anim, def, game_options);
+    anim.finished()
+}
+
+#[cfg(all(test, tests_sim_a_b))]
+#[path = "animation_tests.rs"]
+mod tests;

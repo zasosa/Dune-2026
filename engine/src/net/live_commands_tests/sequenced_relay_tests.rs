@@ -1,0 +1,1841 @@
+//! Sequenced relay tests: the loopback relay fixture and its paired games, push
+//! and repair of lost ranges, pause, lease renewal, slow-client pacing and how
+//! relay failures end or keep a match.
+
+use super::*;
+
+/// The relay protocol server in these tests speaks IPv4; the transport around
+/// it is address-family neutral.
+fn relay_v4(address: std::net::SocketAddr) -> std::net::SocketAddrV4 {
+    match address {
+        std::net::SocketAddr::V4(address) => address,
+        std::net::SocketAddr::V6(_) => panic!("test relay route must be IPv4"),
+    }
+}
+
+#[test]
+fn sequenced_unsent_batch_retries_when_the_relay_route_recovers() {
+    use vera20k_relay_protocol::OrderEvent;
+
+    let (_, _, _, boundaries, mut relay) = sequenced_pair();
+    // The relay orders only matches of two or more sources. Both games
+    // start, and from then on the second stays silent.
+    let mut now = 16_000;
+    for _ in 0..60 {
+        for boundary in &boundaries {
+            boundary.live.borrow_mut().service_transport(now >> 4);
+        }
+        relay.pass(u64::from(now), |_| true);
+        if boundaries[0]
+            .live
+            .borrow()
+            .sequenced
+            .as_ref()
+            .unwrap()
+            .started()
+        {
+            break;
+        }
+        now += 16;
+    }
+    let mut live = boundaries[0].live.borrow_mut();
+    let live = &mut *live;
+    let (session, wire) = (live.sequenced.as_mut().unwrap(), &mut live.transport);
+    assert!(session.started(), "authenticated ordering startup");
+    let pump = |wire: &mut LanUdpTransport, relay: &mut LoopbackRelay, now: u32| {
+        wire.service(now >> 4);
+        relay.pass(u64::from(now), |_| true);
+        wire.service(now >> 4);
+    };
+    let mut sim = Simulation::new();
+    sim.session_mut_for_test()
+        .set_game_mode(ScenarioGameMode::Wol);
+    assert_eq!(
+        session
+            .poll(
+                wire,
+                &mut sim.network_command_queues(),
+                NetworkQueueContext {
+                    frame: 0,
+                    checksum: 0
+                },
+                now
+            )
+            .unwrap(),
+        NetworkQueuePass::SkipDispatch
+    );
+
+    // The production silence timer withdraws readiness. Retain the same
+    // ordering session and source; its next first-send attempt cannot go out.
+    now += 10_016;
+    wire.service(now >> 4);
+    assert!(!wire.relay_ready());
+    let mut stop = CommandRecord::encode(crate::sim::command::IDLE_OPCODE, 0, 0, &[]).unwrap();
+    crate::sim::command::StopRecord {
+        house_id: 0,
+        frame: 0,
+        entity_id: 7,
+    }
+    .write_into(&mut stop);
+    assert!(sim.issue_local_command(CommandEnvelope::synchronized(stop.clone(), 0)));
+    session
+        .poll(
+            wire,
+            &mut sim.network_command_queues(),
+            NetworkQueueContext {
+                frame: 1,
+                checksum: 0,
+            },
+            now,
+        )
+        .unwrap();
+
+    let recovered_at = now + 16;
+    let deadline = Instant::now() + STALL_LIMIT;
+    while !wire.relay_ready() && Instant::now() < deadline {
+        pump(wire, &mut relay, recovered_at);
+        std::thread::yield_now();
+    }
+    assert!(
+        wire.relay_ready(),
+        "same route completed its real challenge"
+    );
+    session.service(wire, recovered_at);
+    pump(wire, &mut relay, recovered_at);
+    let drain_ack = |wire: &mut LanUdpTransport| {
+        let mut acknowledged = false;
+        while let Some(event) = wire.pop_ordering_received() {
+            match event {
+                OrderEvent::Ack { batch_id: 1, .. } => acknowledged = true,
+                OrderEvent::Error { code, .. } => {
+                    panic!("relay rejected immutable batch: {code:?}")
+                }
+                _ => {}
+            }
+        }
+        acknowledged
+    };
+    let mut acknowledged = drain_ack(wire);
+    let deadline = Instant::now() + STALL_LIMIT;
+    while !acknowledged && Instant::now() < deadline {
+        pump(wire, &mut relay, recovered_at);
+        acknowledged = drain_ack(wire);
+        std::thread::yield_now();
+    }
+    assert!(
+        acknowledged,
+        "an unsent batch must not wait for the 100ms retransmission deadline"
+    );
+
+    // The relay session owns the acceptance: it resends nothing more
+    // (spec §6.4), and the batch leaves OutList although this game never
+    // read the ACK, as when its full inbox drops one.
+    session.service(wire, recovered_at + 112);
+    pump(wire, &mut relay, recovered_at + 112);
+    assert!(!drain_ack(wire), "no retry of an acknowledged batch");
+    assert_eq!(
+        sim.network_command_queues().local_records().unwrap(),
+        vec![&stop]
+    );
+    session.service_pending_commands(wire, &mut sim.network_command_queues(), recovered_at + 112);
+    assert_eq!(session.sent_commands(), 1);
+    assert!(
+        sim.network_command_queues()
+            .local_records()
+            .unwrap()
+            .is_empty()
+    );
+}
+
+type SequencedPair = ([Simulation; 2], RuleSet, u64, Vec<Boundary>, LoopbackRelay);
+
+/// The relay both games of a sequenced test reach, on one loopback socket. Its
+/// Unix clock reads 100 s at the tests' 16 000 ms start.
+struct LoopbackRelay {
+    server: crate::net::udp::test_support::RelayServer,
+    socket: UdpSocket,
+}
+
+impl LoopbackRelay {
+    /// What the games have sent the relay since it last read, with each sender.
+    fn received(&self) -> Vec<(SocketAddr, Vec<u8>)> {
+        settle_loopback();
+        let mut bytes = [0; crate::net::udp::test_support::MAX_DATAGRAM + 1];
+        std::iter::from_fn(|| match self.socket.recv_from(&mut bytes) {
+            Ok((length, from)) => Some((from, bytes[..length].to_vec())),
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => None,
+            Err(error) => panic!("{error}"),
+        })
+        .collect()
+    }
+
+    /// Moves the relay's clock to `relay_ms`, has it read `datagrams`, and
+    /// delivers each of its replies and pushes that `keep` lets through.
+    fn answer(
+        &mut self,
+        relay_ms: u64,
+        datagrams: Vec<(SocketAddr, Vec<u8>)>,
+        mut keep: impl FnMut(&vera20k_relay_protocol::ForwardDatagram) -> bool,
+    ) {
+        let unix = 100 + (relay_ms - 16_000) / 1000;
+        self.server.advance_clock(relay_ms, unix);
+        let mut replies = Vec::new();
+        for (from, bytes) in datagrams {
+            replies.extend(
+                self.server
+                    .process_at(relay_v4(from), &bytes, unix, relay_ms)
+                    .unwrap_or_default(),
+            );
+        }
+        replies.extend(self.server.drain_ordering_push(relay_ms, unix));
+        for reply in replies {
+            if keep(&reply) {
+                self.socket.send_to(&reply.bytes, reply.endpoint).unwrap();
+            }
+        }
+        settle_loopback();
+    }
+
+    /// `answer` for everything the games have sent.
+    fn pass(
+        &mut self,
+        relay_ms: u64,
+        keep: impl FnMut(&vera20k_relay_protocol::ForwardDatagram) -> bool,
+    ) {
+        let datagrams = self.received();
+        self.answer(relay_ms, datagrams, keep);
+    }
+}
+
+/// Services both games' transports and pending commands at `now_ms`.
+fn service_pair(worlds: &mut [Simulation; 2], boundaries: &[Boundary], now_ms: u64) {
+    for (world, boundary) in worlds.iter_mut().zip(boundaries) {
+        boundary.now.set((now_ms >> 4) as u32);
+        boundary
+            .live
+            .borrow_mut()
+            .service_pending_commands(&mut world.network_command_queues(), (now_ms >> 4) as u32);
+    }
+}
+
+fn sequenced_pair() -> SequencedPair {
+    sequenced_pair_with(0, None)
+}
+
+/// `offset` makes the second game's start agreement differ from the first's;
+/// `journal` is the directory the relay keeps its journal in.
+fn sequenced_pair_with(offset: u64, journal: Option<&std::path::Path>) -> SequencedPair {
+    sequenced_pair_paced(offset, journal, Default::default())
+}
+
+/// [`sequenced_pair_with`] under a certificate with `pacing`.
+fn sequenced_pair_paced(
+    offset: u64,
+    journal: Option<&std::path::Path>,
+    pacing: crate::net::udp::CertificatePacing,
+) -> SequencedPair {
+    use crate::net::udp::test_support::{RelayServer, SecretKey};
+    let key = SecretKey::new([21; 32]);
+    let socket = relay_socket();
+    let address = socket.local_addr().unwrap();
+    let server = match journal {
+        Some(directory) => RelayServer::with_journal(key.clone(), 2, directory).unwrap(),
+        None => RelayServer::new(key.clone(), 2),
+    };
+    let (worlds, rules, actor, boundaries) =
+        sequenced_games([(&key, address); 2], None, offset, pacing);
+    (
+        worlds,
+        rules,
+        actor,
+        boundaries,
+        LoopbackRelay { server, socket },
+    )
+}
+
+fn relay_socket() -> UdpSocket {
+    let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
+    socket.set_nonblocking(true).unwrap();
+    socket
+}
+
+/// Two games of one match, each on its relay of `relays`: its key and address.
+/// `roster` links the relays when they are two.
+fn sequenced_games(
+    relays: [(&crate::net::udp::test_support::SecretKey, SocketAddr); 2],
+    roster: Option<&[u8]>,
+    offset: u64,
+    pacing: crate::net::udp::CertificatePacing,
+) -> ([Simulation; 2], RuleSet, u64, Vec<Boundary>) {
+    use crate::net::udp::{
+        OrderingCertificate, RelayTicket, relay_peer_endpoint, test_support::derive_packet_key,
+    };
+    use std::num::NonZeroU8;
+    let (first, rules, actor) = stop_scene();
+    let (second, _, _) = stop_scene();
+    let mut worlds = [first, second];
+    for sim in &mut worlds {
+        sim.session_mut_for_test()
+        .set_game_mode(ScenarioGameMode::Wol);
+        sim.network_command_queues()
+            .install_timing(0, NonZeroU8::new(1).unwrap(), [0, 1]);
+        sim.network_command_queues().configure_sequenced_clock(30);
+    }
+    let world_hash = worlds[0].state_hash();
+    let agreement = |source: u8| {
+        StartupAgreement::new(
+            [(0, 0), (1, 1)],
+            [0, 1],
+            73,
+            10,
+            30,
+            NonZeroU32::new(1).unwrap(),
+            world_hash.wrapping_add(u64::from(source) * offset),
+            0,
+            "",
+            "",
+        )
+        .unwrap()
+    };
+    let boundaries: Vec<_> = (0..2u8)
+        .zip(relays)
+        .map(|(source, (key, address))| {
+            let certificate = OrderingCertificate {
+                room: [17; 16],
+                sources_mask: 3,
+                tick_hz: 30,
+                expires: 86_500,
+                pacing,
+                ordered_alone: false,
+            }
+            .sign(key)
+            .unwrap();
+            let ticket = RelayTicket {
+                room: [17; 16],
+                player: [source + 1; 16],
+                source,
+                generation: 1,
+                expires: 300,
+                nonce: [source + 3; 16],
+            }
+            .sign(key)
+            .unwrap();
+            let mut wire = transport();
+            wire.enable_relay(
+                address,
+                &ticket,
+                *derive_packet_key(key, &ticket).expose_for_https(),
+                [19; 32],
+            )
+            .unwrap();
+            if let Some(roster) = roster {
+                wire.set_federation_roster(roster).unwrap();
+            }
+            wire.set_ordering_certificate(certificate.to_vec()).unwrap();
+            wire.connections_mut()
+                .add_peer(
+                    i32::from(1 - source),
+                    relay_peer_endpoint(1 - source).unwrap(),
+                )
+                .unwrap();
+            let clock = relay_clock(LiveCommandMode::Wol, &wire, 2).unwrap();
+            Boundary::new(
+                LiveCommandSession::new(
+                    agreement(source),
+                    wire,
+                    source as i8,
+                    73,
+                    NonZeroU32::new(1).unwrap(),
+                    LiveCommandMode::Wol,
+                    clock,
+                )
+                .unwrap(),
+            )
+        })
+        .collect();
+    (worlds, rules, actor, boundaries)
+}
+
+/// Two linked relays with one game each. The first decides for the match.
+struct LinkedRelays {
+    relays: [LoopbackRelay; 2],
+    // What the relays sent each other: when it arrives, at which, and what.
+    link: Vec<(u64, usize, Vec<u8>)>,
+}
+
+impl LinkedRelays {
+    const DELAY_MS: u64 = 80;
+
+    /// Moves both relays' clocks to `now_ms` and has each read what its game
+    /// and the other relay sent it.
+    fn pass(&mut self, now_ms: u64) {
+        let unix = 100 + (now_ms - 16_000) / 1000;
+        let addresses = self
+            .relays
+            .each_ref()
+            .map(|relay| relay_v4(relay.socket.local_addr().unwrap()));
+        for (index, relay) in self.relays.iter_mut().enumerate() {
+            let other = addresses[1 - index];
+            let received = relay.received();
+            relay.server.advance_clock(now_ms, unix);
+            let mut read = |from, bytes: &[u8]| {
+                relay
+                    .server
+                    .process_at(from, bytes, unix, now_ms)
+                    .unwrap_or_default()
+            };
+            let mut sent = Vec::new();
+            for (from, bytes) in received {
+                sent.extend(read(relay_v4(from), &bytes));
+            }
+            self.link.retain(|(at, to, bytes)| {
+                let arrives = *at <= now_ms && *to == index;
+                if arrives {
+                    sent.extend(read(other, bytes));
+                }
+                !arrives
+            });
+            sent.extend(relay.server.drain_ordering_push(now_ms, unix));
+            sent.extend(relay.server.drain_federation(now_ms, unix));
+            for datagram in sent {
+                if datagram.endpoint == other {
+                    self.link
+                        .push((now_ms + Self::DELAY_MS, 1 - index, datagram.bytes));
+                } else {
+                    relay
+                        .socket
+                        .send_to(&datagram.bytes, datagram.endpoint)
+                        .unwrap();
+                }
+            }
+        }
+        settle_loopback();
+    }
+}
+
+/// Two games of one match, each on a relay of its own.
+fn linked_pair() -> ([Simulation; 2], RuleSet, u64, Vec<Boundary>, LinkedRelays) {
+    use crate::net::udp::test_support::{RelayServer, SecretKey};
+    let keys = [21, 22].map(|byte| SecretKey::new([byte; 32]));
+    let relays = keys.each_ref().map(|key| LoopbackRelay {
+        server: RelayServer::new(key.clone(), 2),
+        socket: relay_socket(),
+    });
+    let homes = [0, 1].map(|index| (&keys[index], relays[index].socket.local_addr().unwrap()));
+    let roster = vera20k_relay_protocol::sign_federation_roster(
+        [17; 16],
+        &[
+            (relay_v4(homes[0].1), 1, homes[0].0),
+            (relay_v4(homes[1].1), 2, homes[1].0),
+        ],
+        &SecretKey::new([23; 32]),
+    )
+    .unwrap();
+    let (worlds, rules, actor, boundaries) =
+        sequenced_games(homes, Some(&roster), 0, Default::default());
+    let link = Vec::new();
+    (
+        worlds,
+        rules,
+        actor,
+        boundaries,
+        LinkedRelays { relays, link },
+    )
+}
+
+/// Complete the same hop handshake the lobby needs before loading. No game
+/// has sent its ordering Ready yet.
+fn admitted_before_loading(boundaries: &[Boundary], relay: &mut LoopbackRelay) {
+    for now in (16_000..17_000u32).step_by(16) {
+        for boundary in boundaries {
+            boundary.live.borrow_mut().transport.service(now >> 4);
+        }
+        relay.pass(u64::from(now), |_| true);
+        if boundaries
+            .iter()
+            .all(|b| b.live.borrow().transport.relay_ready())
+        {
+            return;
+        }
+    }
+    panic!("relay did not admit both loading players");
+}
+
+#[test]
+fn peer_timing_recovers_after_the_first_reliable_request_expired() {
+    let (_, _, _, boundaries, mut relay) = sequenced_pair();
+    admitted_before_loading(&boundaries, &mut relay);
+    let mut first = boundaries[0].live.borrow_mut();
+    let mut second = boundaries[1].live.borrow_mut();
+    let sender = &mut first.transport;
+    let peer = &mut second.transport;
+    sender.set_retry_timing(
+        RetryTiming {
+            retry_delta: 15,
+            max_retries: u32::MAX,
+            timeout: 600,
+        },
+        true,
+    );
+    let initial = sender.global().next_send_sequence();
+    sender.begin_relay_peer_probes(&[1]).unwrap();
+    // Lose all replies for eleven seconds. This outlasts one reliable
+    // measurement but leaves time inside the lobby's 30-second deadline.
+    for now in (17_008..35_008u32).step_by(32) {
+        let report = sender.service(now >> 4);
+        peer.service(now >> 4);
+        relay.pass(u64::from(now), |_| now >= 28_008);
+        assert!(!report.delivery_failed(), "probe lost at {now}");
+        if sender.relay_peer_round_trips().is_some() {
+            assert!(now >= 28_008);
+            break;
+        }
+    }
+    let measurements = sender.relay_peer_round_trips().expect("missing timing");
+    assert_eq!(measurements.len(), 1);
+    assert_eq!(measurements[0].0, 1);
+    assert!(measurements[0].1 < 5000, "measure from the new request");
+    assert_eq!(sender.global().next_send_sequence(), initial + 2);
+}
+
+#[test]
+fn peer_timing_replaces_only_the_missing_request_and_has_a_retry_limit() {
+    use crate::net::udp::relay_peer_endpoint;
+
+    let (_, _, _, boundaries, mut relay) = sequenced_pair();
+    admitted_before_loading(&boundaries, &mut relay);
+    let mut first = boundaries[0].live.borrow_mut();
+    let mut second = boundaries[1].live.borrow_mut();
+    let sender = &mut first.transport;
+    sender.set_retry_timing(
+        RetryTiming {
+            retry_delta: 1,
+            max_retries: u32::MAX,
+            timeout: 20,
+        },
+        true,
+    );
+    let initial = sender.global().next_send_sequence();
+    // Only player 1 answers. An unrelated send to 2 must still fail.
+    sender.begin_relay_peer_probes(&[1, 2]).unwrap();
+    sender
+        .global_mut()
+        .send_reliable_batch(b"ordinary", &[relay_peer_endpoint(2).unwrap()])
+        .unwrap();
+    let mut discarded = 0;
+    for now in (17_008..19_008u32).step_by(16) {
+        discarded += sender.service(now >> 4).discarded_global_sends;
+        second.transport.service(now >> 4);
+        relay.pass(u64::from(now), |_| true);
+    }
+    assert_eq!(discarded, 2, "ordinary send and exhausted probe");
+    assert_eq!(sender.global().next_send_sequence(), initial + 3 + 2);
+    assert_eq!(sender.global().queued_send_count(), 0);
+    assert_eq!(sender.relay_peer_round_trips(), None);
+}
+
+#[test]
+fn a_short_break_during_loading_rechecks_the_hop_and_starts_both_players() {
+    let (_, _, _, boundaries, mut relay) = sequenced_pair();
+    admitted_before_loading(&boundaries, &mut relay);
+    // Lose the first game's requests between admission and ordering. The
+    // second game reaches Ready and keeps receiving a waiting status.
+    let mut retried = false;
+    for now in (17_008..25_008u32).step_by(32) {
+        {
+            let mut first = boundaries[0].live.borrow_mut();
+            first.service_transport(now >> 4);
+            if now < 20_508 {
+                retried |= !first.transport.relay_ready();
+                relay.received();
+            }
+        }
+        boundaries[1].live.borrow_mut().service_transport(now >> 4);
+        relay.pass(u64::from(now), |_| true);
+        if boundaries
+            .iter()
+            .all(|b| b.live.borrow().delivery_counters().unwrap().started)
+        {
+            break;
+        }
+    }
+    assert!(
+        retried,
+        "recheck the hop before its usual ten-second timeout"
+    );
+    for boundary in &boundaries {
+        let counts = boundary.live.borrow().delivery_counters().unwrap();
+        assert!(counts.started);
+        assert_eq!(counts.failure, None);
+    }
+}
+
+#[test]
+fn an_unanswered_start_ends_and_names_which_step_failed() {
+    for (admitted, replied, expected) in [
+        (false, false, "start_send_failed"),
+        (true, false, "start_no_reply"),
+        (true, true, "start_reply_lost"),
+    ] {
+        let (_, _, _, boundaries, mut relay) = sequenced_pair();
+        if admitted {
+            admitted_before_loading(&boundaries, &mut relay);
+        }
+        let mut game = boundaries[0].live.borrow_mut();
+        for now in (17_008..82_000u32).step_by(160) {
+            game.service_transport(now >> 4);
+            if replied && now < 18_000 {
+                relay.pass(u64::from(now), |_| true);
+            }
+            if now < 77_008 {
+                assert!(!game.has_terminal_network_error());
+            }
+        }
+        assert!(game.has_terminal_network_error());
+        let counts = game.delivery_counters().unwrap();
+        assert!(!counts.started);
+        assert_eq!(counts.failure, Some(expected));
+    }
+}
+
+/// The relay answers a second game with a different start agreement by an
+/// error it counts nowhere, so that game's report has to name it.
+#[test]
+fn sequenced_agreement_mismatch_names_itself_in_the_match_report() {
+    let (mut worlds, rules, _, boundaries, mut relay) = sequenced_pair_with(1, None);
+    let counters = |boundary: &Boundary| boundary.live.borrow().delivery_counters().unwrap();
+    let mut now_ms = 16_000;
+    for _ in 0..200 {
+        now_ms += 16;
+        service_pair(&mut worlds, &boundaries, now_ms);
+        relay.pass(now_ms, |_| true);
+        for (world, boundary) in worlds.iter_mut().zip(&boundaries) {
+            let mut network = boundary;
+            let mut effects = FrameEffects::empty().with_network_commands(&mut network);
+            // This match is meant to fail; its report is what is checked.
+            if world.pending_network_wait() {
+                let _ = world.resume_network_wait(&rules, &mut effects);
+            } else {
+                let _ = world.advance_app_frame(&[], &rules, 33, TickLane::Ordinary, &mut effects);
+            }
+        }
+        if boundaries
+            .iter()
+            .any(|boundary| counters(boundary).failure.is_some())
+        {
+            break;
+        }
+    }
+    let mut failures: Vec<_> = boundaries
+        .iter()
+        .map(|boundary| counters(boundary).failure)
+        .collect();
+    failures.sort_unstable();
+    assert_eq!(failures, [None, Some("agreement_mismatch")]);
+    assert!(
+        boundaries
+            .iter()
+            .all(|boundary| !counters(boundary).started)
+    );
+}
+
+fn pausable_sequenced_pair() -> (SequencedPair, u64) {
+    let (mut worlds, rules, actor, boundaries, mut relay) = sequenced_pair();
+    let mut now = 16_000;
+    for _ in 0..250 {
+        now += 16;
+        service_pair(&mut worlds, &boundaries, now);
+        relay.pass(now, |_| true);
+        for (world, boundary) in worlds.iter_mut().zip(&boundaries) {
+            production_frame(world, &rules, boundary);
+        }
+        if worlds
+            .iter()
+            .all(|world| world.session().binary_frame() >= 12)
+            && boundaries.iter().all(|boundary| {
+                boundary
+                    .live
+                    .borrow()
+                    .multiplayer_pause()
+                    .is_some_and(|pause| pause.available)
+            })
+        {
+            return ((worlds, rules, actor, boundaries, relay), now);
+        }
+    }
+    panic!("players could not reach a pausable relay timeline");
+}
+
+#[test]
+fn ended_narrative_hold_stops_pause_retries_but_resumes_a_late_pause() {
+    use crate::net::live_commands::NarrativeHold;
+    use vera20k_relay_protocol::envelope::{CONTROL, Direction, HEADER_LEN, HOP_TAG_LEN, peek};
+
+    let ((mut worlds, rules, _, boundaries, mut relay), mut now) = pausable_sequenced_pair();
+    let mut host = boundaries[0].live.borrow_mut();
+    let host_endpoint = host.primary_addr().unwrap();
+    host.set_narrative_hold(Some(NarrativeHold::Host));
+    drop(host);
+
+    now += 16;
+    service_pair(&mut worlds, &boundaries, now);
+    let is_host_pause = |(from, bytes): &(SocketAddr, Vec<u8>)| {
+        *from == host_endpoint
+            && peek(Direction::Up, bytes).is_ok_and(|header| header.kind == CONTROL)
+            // PAUSE_REQUEST payload ends in the requested pause bit.
+            && bytes.get(HEADER_LEN) == Some(&5)
+            && bytes.get(bytes.len() - HOP_TAG_LEN - 1) == Some(&1)
+    };
+    let (delayed, other): (Vec<_>, Vec<_>) = relay.received().into_iter().partition(is_host_pause);
+    assert_eq!(delayed.len(), 1);
+    relay.answer(now, other, |_| true);
+    boundaries[0].live.borrow_mut().set_narrative_hold(None);
+
+    // More than two retry intervals pass before the original request reaches
+    // the relay. Ending the hold leaves no pending request in the retry slot.
+    for _ in 0..16 {
+        now += 16;
+        service_pair(&mut worlds, &boundaries, now);
+        let datagrams = relay.received();
+        assert!(!datagrams.iter().any(is_host_pause), "late pause retry");
+        relay.answer(now, datagrams, |_| true);
+        for (world, boundary) in worlds.iter_mut().zip(&boundaries) {
+            production_frame(world, &rules, boundary);
+        }
+    }
+    let pause = boundaries[0].live.borrow().multiplayer_pause().unwrap();
+    assert_eq!(pause.epoch, 0);
+    assert!(!pause.pending);
+
+    relay.answer(now, delayed, |_| true);
+    for _ in 0..30 {
+        now += 16;
+        service_pair(&mut worlds, &boundaries, now);
+        relay.pass(now, |_| true);
+    }
+    for boundary in &boundaries {
+        let pause = boundary.live.borrow().multiplayer_pause().unwrap();
+        assert_eq!(
+            pause.epoch, 2,
+            "the sent pause and automatic resume both land"
+        );
+        assert!(!pause.paused && !pause.pending);
+    }
+}
+
+#[test]
+#[ignore = "slow; CI runs it"]
+fn sequenced_pause_stops_at_one_boundary_and_recovers_a_lost_resume() {
+    use crate::net::live_commands::MatchPauseChange;
+    use crate::sim::command::{Command, MEGAMISSION_OPCODE};
+    use vera20k_relay_protocol::envelope::{CONTROL, Direction, HEADER_LEN, peek};
+
+    let (mut worlds, rules, actor, boundaries, mut relay) = sequenced_pair();
+    let second_address = boundaries[1].live.borrow().primary_addr().unwrap();
+    let mut committed = [
+        std::collections::BTreeMap::new(),
+        std::collections::BTreeMap::new(),
+    ];
+    let step = |worlds: &mut [Simulation; 2],
+                relay: &mut LoopbackRelay,
+                committed: &mut [std::collections::BTreeMap<u32, u64>; 2],
+                now_ms: u64,
+                lose_second: bool,
+                lose_pause_status: bool| {
+        service_pair(worlds, &boundaries, now_ms);
+        relay.pass(now_ms, |reply| {
+            // A PauseStatus reply: a CONTROL payload led by relay-protocol's
+            // `PAUSE_STATUS_EVENT`. Lose those but keep canonical history.
+            let pause_status = peek(Direction::Down, &reply.bytes)
+                .is_ok_and(|header| header.kind == CONTROL)
+                && reply.bytes.get(HEADER_LEN) == Some(&8);
+            std::net::SocketAddr::from(reply.endpoint) != second_address
+                || (!lose_second && !(lose_pause_status && pause_status))
+        });
+        for (side, (world, boundary)) in worlds.iter_mut().zip(&boundaries).enumerate() {
+            boundary
+                .live
+                .borrow_mut()
+                .service_transport((now_ms >> 4) as u32);
+            for _ in 0..4 {
+                // Use the production app's canonical admission rule. A
+                // retained post-Logic transaction must finish, not be replayed.
+                // Local EXIT4C7917 skips MainTick55DE7E's frame commit; like
+                // the app, never run an exited world's Logic on that frame again.
+                let frame = world.session().binary_frame();
+                if world.quit_requested()
+                    || (!world.pending_network_wait()
+                        && frame != 0
+                        && frame > boundary.live.borrow().committed_frontier())
+                {
+                    break;
+                }
+                if production_frame(world, &rules, boundary)
+                    .tick
+                    .frame_committed
+                {
+                    committed[side].insert(world.session().binary_frame(), world.state_hash());
+                } else {
+                    break;
+                }
+            }
+            assert!(world.pending_network_interruption().is_none());
+        }
+    };
+    let mut now_ms = 16_000;
+    for _ in 0..250 {
+        now_ms += 16;
+        step(&mut worlds, &mut relay, &mut committed, now_ms, false, true);
+        if boundaries[0]
+            .live
+            .borrow()
+            .multiplayer_pause()
+            .unwrap()
+            .available
+            && now_ms >= 18_000
+            && worlds
+                .iter()
+                .all(|world| world.session().binary_frame() >= 12)
+        {
+            break;
+        }
+    }
+    assert!(
+        boundaries[0]
+            .live
+            .borrow_mut()
+            .request_multiplayer_pause(true)
+    );
+    assert!(
+        !boundaries[1]
+            .live
+            .borrow()
+            .multiplayer_pause()
+            .unwrap()
+            .available,
+        "all capability replies for the second client were intentionally lost"
+    );
+    // The second player misses the pause announcement and part of its final
+    // frame range. Recovery must still bring it to exactly the same boundary.
+    for index in 0..160 {
+        now_ms += 16;
+        step(
+            &mut worlds,
+            &mut relay,
+            &mut committed,
+            now_ms,
+            index < 20,
+            true,
+        );
+    }
+    let pause = boundaries[0].live.borrow().multiplayer_pause().unwrap();
+    assert!(pause.paused && !pause.pending);
+    assert_eq!(pause.epoch, 1);
+    for (world, boundary) in worlds.iter().zip(&boundaries) {
+        let state = boundary.live.borrow().multiplayer_pause().unwrap();
+        assert!(state.paused && !state.pending);
+        assert_eq!(state.frame, pause.frame);
+        assert_eq!(world.session().binary_frame(), pause.frame + 1);
+        assert!(!world.pending_network_wait());
+    }
+    assert_eq!(worlds[0].state_hash(), worlds[1].state_hash());
+    // Only the other player is told who paused, once, though it lost the
+    // marker's first delivery.
+    let named: Vec<_> = boundaries
+        .iter()
+        .map(|boundary| boundary.live.borrow_mut().take_pause_changes())
+        .collect();
+    assert_eq!(
+        named,
+        [
+            vec![],
+            vec![MatchPauseChange {
+                house: 0,
+                paused: true
+            }]
+        ]
+    );
+
+    let owner = worlds[0].interner().get("Alpha").unwrap();
+    let record = worlds[0]
+        .encode_megamission_record(
+            owner,
+            &Command::Move {
+                entity_id: actor,
+                target_rx: 42,
+                target_ry: 42,
+            },
+        )
+        .unwrap();
+    let tick = worlds[0].session().tick();
+    assert!(worlds[0].issue_local_command(CommandEnvelope::synchronized(record, tick)));
+    for _ in 0..20 {
+        now_ms += 16;
+        step(&mut worlds, &mut relay, &mut committed, now_ms, false, true);
+    }
+    assert!(boundaries.iter().all(|boundary| {
+        !boundary
+            .applied
+            .borrow()
+            .iter()
+            .any(|(_, record, _)| record.opcode() == MEGAMISSION_OPCODE)
+    }));
+    assert!(
+        worlds
+            .iter()
+            .all(|world| world.session().binary_frame() == pause.frame + 1)
+    );
+
+    // A different player resumes; its receipt and pushed resume are lost.
+    // Retrying the same control cannot create another pause or clock jump.
+    assert!(
+        boundaries[1]
+            .live
+            .borrow_mut()
+            .request_multiplayer_pause(false)
+    );
+    for index in 0..250 {
+        now_ms += 16;
+        step(
+            &mut worlds,
+            &mut relay,
+            &mut committed,
+            now_ms,
+            index < 20,
+            false,
+        );
+        if index > 20
+            && worlds
+                .iter()
+                .all(|world| world.session().binary_frame() > pause.frame + 12)
+        {
+            break;
+        }
+    }
+    for (world, boundary) in worlds.iter().zip(&boundaries) {
+        let state = boundary.live.borrow().multiplayer_pause().unwrap();
+        assert!(!state.paused && !state.pending);
+        assert_eq!(state.epoch, 2);
+        assert!(world.session().binary_frame() > pause.frame + 12);
+        assert_eq!(
+            boundary
+                .applied
+                .borrow()
+                .iter()
+                .filter(|(_, record, ok)| { record.opcode() == MEGAMISSION_OPCODE && *ok })
+                .count(),
+            1
+        );
+    }
+    let named: Vec<_> = boundaries
+        .iter()
+        .map(|boundary| boundary.live.borrow_mut().take_pause_changes())
+        .collect();
+    assert_eq!(
+        named,
+        [
+            vec![MatchPauseChange {
+                house: 1,
+                paused: false
+            }],
+            vec![]
+        ]
+    );
+    let mut compared_after_resume = 0;
+    for (frame, hash) in &committed[0] {
+        if let Some(other) = committed[1].get(frame) {
+            assert_eq!(hash, other, "committed frame {frame}");
+            compared_after_resume += usize::from(*frame > pause.frame + 1);
+        }
+    }
+    assert!(compared_after_resume >= 10);
+
+    // Confirming Leave while a Pause request is still pending must preserve
+    // the native EXIT and keep resuming until that event can be dispatched.
+    assert!(
+        boundaries[0]
+            .live
+            .borrow_mut()
+            .request_multiplayer_pause(true)
+    );
+    let exit = crate::sim::command::ExitRecord {
+        house_id: 0,
+        frame: 0,
+    }
+    .encode()
+    .unwrap();
+    let tick = worlds[0].session().tick();
+    assert!(worlds[0].issue_local_command(CommandEnvelope::synchronized(exit, tick)));
+    boundaries[0].live.borrow_mut().keep_running_for_exit();
+    for _ in 0..200 {
+        now_ms += 16;
+        step(
+            &mut worlds,
+            &mut relay,
+            &mut committed,
+            now_ms,
+            false,
+            false,
+        );
+        if boundaries.iter().all(|boundary| {
+            boundary
+                .applied
+                .borrow()
+                .iter()
+                .any(|(_, record, ok)| record.opcode() == crate::sim::command::EXIT_OPCODE && *ok)
+        }) {
+            break;
+        }
+    }
+    for boundary in &boundaries {
+        assert_eq!(
+            boundary
+                .applied
+                .borrow()
+                .iter()
+                .filter(|(_, record, ok)| {
+                    record.opcode() == crate::sim::command::EXIT_OPCODE && *ok
+                })
+                .count(),
+            1,
+            "queued EXIT must dispatch exactly once after automatic resume"
+        );
+        assert!(!boundary.live.borrow().multiplayer_pause().unwrap().paused);
+    }
+    // Neither world has a local House, so each runs Alpha's EXIT as its own,
+    // possibly a step apart. Later relay frames must leave both on their
+    // uncommitted EXIT frame.
+    let ended = worlds
+        .each_ref()
+        .map(|world| world.session().binary_frame());
+    for _ in 0..5 {
+        now_ms += 16;
+        step(
+            &mut worlds,
+            &mut relay,
+            &mut committed,
+            now_ms,
+            false,
+            false,
+        );
+    }
+    assert_eq!(
+        worlds
+            .each_ref()
+            .map(|world| world.session().binary_frame()),
+        ended
+    );
+}
+
+/// A browser page too busy to run a frame for 20 s right after its player
+/// confirmed Abort, then running a pass only every 2.4 s: its socket thread
+/// queues what the relay sends, and the game reads it at its next pass. The
+/// relay pushes nothing to a reader it stopped hearing, and the page's route
+/// lapsed, so it handshakes again first. None of that silence is an
+/// unreachable relay: no pass may leave without the queued EXIT (the app's
+/// `exit_awaits_unreachable_relay`, a `disconnected` result). The EXIT reaches
+/// both games, so the page leaves by it (`quit`).
+#[test]
+fn a_starved_game_still_delivers_its_queued_exit() {
+    use crate::sim::command::{EXIT_OPCODE, ExitRecord};
+
+    let (mut worlds, rules, _, boundaries, mut relay) = sequenced_pair();
+    let page = boundaries[1].live.borrow().primary_addr().unwrap();
+    let [other_world, page_world] = &mut worlds;
+    let (other, starved) = (&boundaries[0], &boundaries[1]);
+    // Frames as the app admits them (the pause test's `step`).
+    let play = |world: &mut Simulation, boundary: &Boundary, most: usize| {
+        for _ in 0..most {
+            let frame = world.session().binary_frame();
+            if world.quit_requested()
+                || (!world.pending_network_wait()
+                    && frame != 0
+                    && frame > boundary.live.borrow().committed_frontier())
+                || !production_frame(world, &rules, boundary)
+                    .tick
+                    .frame_committed
+            {
+                break;
+            }
+        }
+        assert!(world.pending_network_interruption().is_none());
+    };
+    // The frame-start service (`lan_service`'s poll).
+    let serve = |world: &mut Simulation, boundary: &Boundary, now_ms: u64| {
+        boundary.now.set((now_ms >> 4) as u32);
+        boundary
+            .live
+            .borrow_mut()
+            .service_pending_commands(&mut world.network_command_queues(), (now_ms >> 4) as u32);
+    };
+    let exits = |boundary: &Boundary| {
+        boundary
+            .applied
+            .borrow()
+            .iter()
+            .filter(|(_, record, ok)| record.opcode() == EXIT_OPCODE && *ok)
+            .count()
+    };
+    let reconnecting = |world: &Simulation, now_ms: u64| {
+        starved
+            .live
+            .borrow()
+            .recovery_status(now_ms as u32, world.session().binary_frame())
+            == Some(NetworkRecoveryStatus::Reconnecting)
+    };
+    let mut now_ms = 16_000;
+    while [&*other_world, &*page_world]
+        .iter()
+        .any(|world| world.session().binary_frame() < 30)
+    {
+        assert!(now_ms < 40_000, "both games play");
+        now_ms += 16;
+        serve(other_world, other, now_ms);
+        serve(page_world, starved, now_ms);
+        relay.pass(now_ms, |_| true);
+        play(other_world, other, 4);
+        play(page_world, starved, 4);
+    }
+
+    let exit = ExitRecord {
+        house_id: 1,
+        frame: 0,
+    }
+    .encode()
+    .unwrap();
+    let tick = page_world.session().tick();
+    assert!(page_world.issue_local_command(CommandEnvelope::synchronized(exit, tick)));
+    starved.live.borrow_mut().keep_running_for_exit();
+    let frozen_until = now_ms + 20_000;
+    let held = RefCell::new(Vec::<Vec<u8>>::new());
+    let mut next_pass = frozen_until;
+    let mut passes = 0;
+    while exits(starved) == 0 || exits(other) == 0 {
+        assert!(now_ms < frozen_until + 120_000, "the queued EXIT reaches both games");
+        now_ms += 16;
+        serve(other_world, other, now_ms);
+        if now_ms >= next_pass {
+            next_pass = now_ms + 2_400;
+            passes += 1;
+            for bytes in held.take() {
+                relay.socket.send_to(&bytes, page).unwrap();
+            }
+            settle_loopback();
+            serve(page_world, starved, now_ms);
+            assert!(starved.live.borrow().exit_requested());
+            assert!(
+                !reconnecting(page_world, now_ms),
+                "pass {passes} at {now_ms} ms: the page's own silence is no unreachable relay"
+            );
+            play(page_world, starved, 300);
+        }
+        // Frozen, the page reads nothing; after, it reads at its next pass.
+        let frozen = now_ms < frozen_until;
+        relay.pass(now_ms, |reply| {
+            if std::net::SocketAddr::from(reply.endpoint) == page && !frozen {
+                held.borrow_mut().push(reply.bytes.clone());
+            }
+            std::net::SocketAddr::from(reply.endpoint) != page
+        });
+        play(other_world, other, 4);
+    }
+    assert_eq!([exits(other), exits(starved)], [1, 1]);
+    assert!(passes > 3, "the page handshakes and catches up over several passes");
+    assert!(page_world.quit_requested(), "the page leaves by its EXIT");
+}
+
+#[test]
+fn sequenced_player_input_passes_an_unacknowledged_checksum_batch() {
+    use crate::sim::command::{Command, MEGAMISSION_OPCODE};
+    let (mut worlds, rules, actor, boundaries, mut relay) = sequenced_pair();
+    let first_address = boundaries[0].live.borrow().primary_addr().unwrap();
+    let mut hold_receipts = false;
+    let mut issued = false;
+    let mut observed = false;
+    for step in 0..250 {
+        let now_ms = 16_000 + step * 16;
+        // Frame15 emits the normal checksum-only batch. Withhold every
+        // response to this sender, including its canonical acceptance entry.
+        let checksum_already_held = hold_receipts;
+        hold_receipts |= worlds[0].session().binary_frame() >= 15;
+        if checksum_already_held && !issued {
+            let owner = worlds[0].interner().get("Alpha").unwrap();
+            let record = worlds[0]
+                .encode_megamission_record(
+                    owner,
+                    &Command::Move {
+                        entity_id: actor,
+                        target_rx: 42,
+                        target_ry: 42,
+                    },
+                )
+                .unwrap();
+            let tick = worlds[0].session().tick();
+            assert!(worlds[0].issue_local_command(CommandEnvelope::synchronized(record, tick)));
+            issued = true;
+        }
+        for boundary in &boundaries {
+            boundary.now.set((now_ms >> 4) as u32);
+            boundary
+                .live
+                .borrow_mut()
+                .service_transport((now_ms >> 4) as u32);
+        }
+        relay.pass(now_ms, |reply| {
+            !hold_receipts || std::net::SocketAddr::from(reply.endpoint) != first_address
+        });
+        for side in 0..2 {
+            production_frame(&mut worlds[side], &rules, &boundaries[side]);
+        }
+        observed = boundaries[1]
+            .applied
+            .borrow()
+            .iter()
+            .any(|(_, record, applied)| {
+                record.opcode() == MEGAMISSION_OPCODE && record.house_id() == 0 && *applied
+            });
+        if observed {
+            break;
+        }
+    }
+    assert!(
+        hold_receipts && issued,
+        "setup did not reach the held checksum: frames={:?}",
+        worlds
+            .iter()
+            .map(|sim| sim.session().binary_frame())
+            .collect::<Vec<_>>()
+    );
+    assert!(
+        observed,
+        "another client must execute the Move while its sender's checksum ACK is withheld"
+    );
+    assert_eq!(
+        boundaries[0].live.borrow().sent_commands(),
+        0,
+        "the sender received no acceptance receipt for either batch"
+    );
+    assert_eq!(
+        worlds[0].network_command_queues().local_len(),
+        1,
+        "unacknowledged input stays in the authoritative OutList"
+    );
+    assert_eq!(
+        boundaries[1]
+            .applied
+            .borrow()
+            .iter()
+            .filter(|(_, record, applied)| record.opcode() == MEGAMISSION_OPCODE
+                && record.house_id() == 0
+                && *applied)
+            .count(),
+        1
+    );
+}
+
+/// VERA: a player whose connection this game removed, as when it ran their
+/// EXIT, is not named when the relay, which may never have heard them leave,
+/// stops hearing them.
+#[test]
+fn a_removed_player_the_relay_stops_hearing_is_not_named() {
+    let (_, _, _, boundaries, _) = sequenced_pair();
+    let mut live = boundaries[0].live.borrow_mut();
+    let silent = |live: &mut LiveCommandSession, sources| {
+        live.sequenced.as_mut().unwrap().note_silent(sources);
+        live.take_connection_changes()
+    };
+    let named = |responding| {
+        [MatchConnectionChange {
+            house: 1,
+            responding,
+        }]
+    };
+    assert_eq!(silent(&mut live, 0b10), named(false));
+    assert_eq!(silent(&mut live, 0), named(true));
+    assert!(live.remove_peer(1));
+    assert!(silent(&mut live, 0b10).is_empty());
+}
+
+/// The session that ends a match keeps it ended: poll reports the error once,
+/// and the match still reads as failed after it.
+#[test]
+fn a_reported_relay_failure_stays_with_its_session() {
+    use vera20k_relay_protocol::{OrderError, OrderEvent};
+
+    let (mut worlds, _, _, boundaries, _) = sequenced_pair();
+    let mut live = boundaries[0].live.borrow_mut();
+    live.transport
+        .push_ordering_received_for_test(OrderEvent::Error {
+            code: OrderError::HistoryGap,
+            expected: 0,
+        });
+    let mut queues = worlds[0].network_command_queues();
+    let context = NetworkQueueContext {
+        frame: 0,
+        checksum: 0,
+    };
+    let reported = live.poll(&mut queues, context, 10, 1, 16, 0);
+    assert!(matches!(
+        reported,
+        Err(LiveCommandError::Sequenced(SequencedError::HistoryExpired))
+    ));
+    assert!(live.has_terminal_network_error());
+    let again = live.poll(&mut queues, context, 10, 2, 32, 0);
+    assert!(matches!(again, Err(LiveCommandError::Failed)));
+    assert_eq!(
+        live.delivery_counters().unwrap().failure,
+        Some("history_expired")
+    );
+}
+
+#[test]
+fn dropped_renewal_ready_retries_confirm_fast_without_stalling_active_hop() {
+    use crate::net::udp::{
+        RelayTicket,
+        test_support::{SecretKey, derive_packet_key},
+    };
+    use vera20k_relay_protocol::envelope::{CONFIRM, Direction, HELLO, READY, peek};
+
+    let (mut worlds, rules, _, boundaries, mut relay) = sequenced_pair();
+    let relay_address = relay.socket.local_addr().unwrap();
+    let client0 = boundaries[0].live.borrow().primary_addr().unwrap();
+    let mut old_session = 0u32;
+    let mut now_ms = 16_000u64;
+    for _ in 0..200 {
+        now_ms += 16;
+        service_pair(&mut worlds, &boundaries, now_ms);
+        let datagrams = relay.received();
+        for (from, bytes) in &datagrams {
+            if *from == client0
+                && let Ok(header) = peek(Direction::Up, bytes)
+                && header.session != 0
+            {
+                old_session = header.session;
+            }
+        }
+        relay.answer(now_ms, datagrams, |_| true);
+        for (world, boundary) in worlds.iter_mut().zip(&boundaries) {
+            production_frame(world, &rules, boundary);
+        }
+        if worlds.iter().all(|w| w.session().binary_frame() >= 6) {
+            break;
+        }
+    }
+    assert!(
+        old_session != 0 && worlds.iter().all(|w| w.session().binary_frame() >= 6),
+        "pair should reach active frames before renewal"
+    );
+
+    let key = SecretKey::new([21; 32]);
+    let renewed = RelayTicket {
+        room: [17; 16],
+        player: [1; 16],
+        source: 0,
+        generation: 1,
+        expires: 400,
+        nonce: [99; 16],
+    }
+    .sign(&key)
+    .unwrap();
+    boundaries[0]
+        .live
+        .borrow_mut()
+        .renew_relay(
+            relay_address,
+            &renewed,
+            *derive_packet_key(&key, &renewed).expose_for_https(),
+            [19; 32],
+        )
+        .unwrap();
+
+    let frame_at_renewal = worlds[0].session().binary_frame();
+    let mut hellos = 0u32;
+    let mut confirm_times = Vec::new();
+    let mut dropped_first_ready = false;
+    let mut renewed_session = None;
+    let mut promoted_on_wire = false;
+    let mut frame_during_dropped_ready = frame_at_renewal;
+
+    for _ in 0..80 {
+        now_ms += 16;
+        service_pair(&mut worlds, &boundaries, now_ms);
+        let datagrams = relay.received();
+        let unix = 100 + (now_ms - 16_000) / 1000;
+        relay.server.advance_clock(now_ms, unix);
+        let mut replies = Vec::new();
+        for (from, bytes) in datagrams {
+            if from == client0
+                && let Ok(header) = peek(Direction::Up, &bytes)
+            {
+                if header.kind == HELLO {
+                    hellos += 1;
+                } else if header.kind == CONFIRM {
+                    confirm_times.push(now_ms);
+                } else if renewed_session == Some(header.session) {
+                    promoted_on_wire = true;
+                }
+            }
+            let out = relay
+                .server
+                .process_at(relay_v4(from), &bytes, unix, now_ms)
+                .unwrap_or_else(|err| {
+                    panic!("relay rejected packet during make-before-break renewal: {err:?}")
+                });
+            replies.extend(out);
+        }
+        replies.extend(relay.server.drain_ordering_push(now_ms, unix));
+        for reply in replies {
+            let is_c0_ready = std::net::SocketAddr::from(reply.endpoint) == client0
+                && peek(Direction::Down, &reply.bytes).is_ok_and(|header| {
+                    if header.kind == READY && header.session != old_session {
+                        if let Some(prev) = renewed_session {
+                            assert_eq!(
+                                prev, header.session,
+                                "retried CONFIRM must reuse the pending renewal session"
+                            );
+                        } else {
+                            renewed_session = Some(header.session);
+                        }
+                        true
+                    } else {
+                        false
+                    }
+                });
+            if is_c0_ready && !dropped_first_ready {
+                dropped_first_ready = true;
+                continue;
+            }
+            relay.socket.send_to(&reply.bytes, reply.endpoint).unwrap();
+        }
+        settle_loopback();
+        for (world, boundary) in worlds.iter_mut().zip(&boundaries) {
+            production_frame(world, &rules, boundary);
+        }
+        if dropped_first_ready && !promoted_on_wire {
+            frame_during_dropped_ready =
+                frame_during_dropped_ready.max(worlds[0].session().binary_frame());
+        }
+        if promoted_on_wire && worlds[0].session().binary_frame() >= frame_at_renewal + 8 {
+            break;
+        }
+    }
+
+    assert!(dropped_first_ready, "first renewal READY must be exercised");
+    assert_eq!(
+        hellos, 1,
+        "retried renewal must reuse its cached cookie without resending HELLO"
+    );
+    assert_eq!(
+        confirm_times.len(),
+        2,
+        "expected initial CONFIRM plus one fast retry after dropped READY"
+    );
+    let retry_delay_ms = confirm_times[1] - confirm_times[0];
+    // CONFIRM #1 may be sent during `production_frame` at the end of the prior
+    // 16 ms step and observed on the next pass, so the observed delta is 192..208 ms.
+    assert!(
+        (180..300).contains(&retry_delay_ms),
+        "expected ~200 ms CONFIRM retry (got {retry_delay_ms} ms)"
+    );
+    assert!(
+        frame_during_dropped_ready > frame_at_renewal,
+        "old hop must keep advancing frames while renewal READY is lost"
+    );
+    assert!(
+        promoted_on_wire,
+        "client 0 must promote to the renewed session once retried READY arrives"
+    );
+}
+
+/// A watcher joining a multi-minute match whose early frames spilled to the
+/// relay's disk archive pulls reply-driven across >32 archive pages (exceeding
+/// one second of the relay's 32/s archive-pull limit) without triggering a
+/// single `RateLimited` error, and finishes markedly faster than fixed 100 ms
+/// polling while matching the players' world checksums.
+#[test]
+fn watcher_catches_up_archive_fast_without_rate_limit_or_desync() {
+    use crate::net::udp::{
+        RelayWatchTicket, relay_peer_endpoint,
+        test_support::{SecretKey, derive_packet_key},
+    };
+    use vera20k_relay_protocol::RelayError;
+    use std::num::NonZeroU8;
+
+    struct RemoveDir(std::path::PathBuf);
+    impl Drop for RemoveDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    let journal_dir = std::env::temp_dir().join(format!(
+        "vera20k-watch-catchup-test-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&journal_dir);
+    let _cleanup = RemoveDir(journal_dir.clone());
+
+    let (mut worlds, rules, _actor, boundaries, mut relay) =
+        sequenced_pair_with(0, Some(&journal_dir));
+    let relay_address = relay.socket.local_addr().unwrap();
+
+    // Start the 2-player match and advance a few frames so start agreement,
+    // canonical frames, and real checksum samples are established on the relay.
+    let mut now_ms = 16_000u64;
+    for _ in 0..80 {
+        now_ms += 16;
+        service_pair(&mut worlds, &boundaries, now_ms);
+        relay.pass(now_ms, |_| true);
+        for (world, boundary) in worlds.iter_mut().zip(&boundaries) {
+            production_frame(world, &rules, boundary);
+        }
+        if worlds.iter().all(|w| w.session().binary_frame() >= 18) {
+            break;
+        }
+    }
+    assert!(
+        worlds.iter().all(|w| w.session().binary_frame() >= 18),
+        "players should establish active frames before advancing archive"
+    );
+    let players_frame = worlds[0].session().binary_frame();
+    let players_hash = worlds[0].state_hash();
+    assert_eq!(worlds[1].session().binary_frame(), players_frame);
+    assert_eq!(worlds[1].state_hash(), players_hash);
+
+    // Advance the match by 1,200 seconds at 30 Hz (~36,000 canonical frames ->
+    // ~36 full 4-PACK archive pages, exceeding both the 4,096-record hot ring
+    // and the relay's 32/s archive-pull limit). Step in 4-second increments so
+    // player 0 keeps the room alive and renews its ticket before expiry.
+    let key = SecretKey::new([21; 32]);
+    let mut renewal_count = 0u8;
+    let mut renew_at_unix = 250u64;
+    let target_end_ms = now_ms + 1_200_000;
+    while now_ms < target_end_ms {
+        now_ms += 4_000;
+        let unix = 100 + (now_ms - 16_000) / 1000;
+        if unix >= renew_at_unix {
+            renewal_count = renewal_count.wrapping_add(1);
+            let renewed = crate::net::udp::RelayTicket {
+                room: [17; 16],
+                player: [1; 16],
+                source: 0,
+                generation: 1,
+                expires: unix + 250,
+                nonce: [100u8.wrapping_add(renewal_count); 16],
+            }
+            .sign(&key)
+            .unwrap();
+            boundaries[0]
+                .live
+                .borrow_mut()
+                .renew_relay(
+                    relay_address,
+                    &renewed,
+                    *derive_packet_key(&key, &renewed).expose_for_https(),
+                    [19; 32],
+                )
+                .unwrap();
+            renew_at_unix = unix + 180;
+            for _ in 0..10 {
+                now_ms += 16;
+                service_pair(&mut worlds, &boundaries, now_ms);
+                relay.pass(now_ms, |_| true);
+            }
+        } else {
+            service_pair(&mut worlds, &boundaries, now_ms);
+            relay.pass(now_ms, |_| true);
+        }
+    }
+    let join_ms = now_ms;
+    let join_unix = 100 + (join_ms - 16_000) / 1000;
+
+    // Build a watcher client on the same match using a real signed WatchTicket.
+    let certificate = crate::net::udp::OrderingCertificate {
+        room: [17; 16],
+        sources_mask: 3,
+        tick_hz: 30,
+        expires: 86_500,
+        pacing: Default::default(),
+        ordered_alone: false,
+    }
+    .sign(&key)
+    .unwrap();
+    let watch_ticket = RelayWatchTicket {
+        room: [17; 16],
+        expires: join_unix + 250,
+        nonce: [77; 16],
+        watcher: [88; 16],
+        delay_seconds: 0,
+    }
+    .sign(&key)
+    .unwrap();
+    let mut watch_wire = transport();
+    watch_wire
+        .enable_relay(
+            relay_address,
+            &watch_ticket,
+            *derive_packet_key(&key, &watch_ticket).expose_for_https(),
+            [19; 32],
+        )
+        .unwrap();
+    watch_wire
+        .set_ordering_certificate(certificate.to_vec())
+        .unwrap();
+    watch_wire
+        .connections_mut()
+        .add_peer(1, relay_peer_endpoint(1).unwrap())
+        .unwrap();
+    let (mut watcher_world, _, _) = stop_scene();
+    watcher_world
+        .session_mut_for_test()
+        .set_game_mode(ScenarioGameMode::Wol);
+    watcher_world
+        .network_command_queues()
+        .install_timing(0, NonZeroU8::new(1).unwrap(), [0, 1]);
+    watcher_world
+        .network_command_queues()
+        .configure_sequenced_clock(30);
+    let world_hash = watcher_world.state_hash();
+    let watch_agreement = StartupAgreement::new(
+        [(0, 0), (1, 1)],
+        [0, 1],
+        73,
+        10,
+        30,
+        NonZeroU32::new(1).unwrap(),
+        world_hash,
+        0,
+        "",
+        "",
+    )
+    .unwrap();
+    let watch_clock = relay_clock(LiveCommandMode::Wol, &watch_wire, 2).unwrap();
+    let mut watcher_live = LiveCommandSession::new(
+        watch_agreement,
+        watch_wire,
+        0,
+        73,
+        NonZeroU32::new(1).unwrap(),
+        LiveCommandMode::Wol,
+        watch_clock,
+    )
+    .unwrap();
+    assert!(watcher_live.watching(), "watch ticket must open watch session");
+
+    // Step watcher handshake + archive catch-up in 16 ms ticks (same cadence
+    // as real 16 ms wall buckets) and verify zero RelayError::RateLimited.
+    let mut sim_ms = join_ms;
+    let mut started_at_ms = None;
+    let mut caught_up_at_ms = None;
+    let mut rate_limited = 0u32;
+    let mut target_seq = 0u64;
+
+    for _ in 0..250 {
+        sim_ms += 16;
+        let unix = 100 + (sim_ms - 16_000) / 1000;
+        watcher_live.service_transport((sim_ms >> 4) as u32);
+        let datagrams = relay.received();
+        relay.server.advance_clock(sim_ms, unix);
+        let mut replies = Vec::new();
+        for (from, bytes) in datagrams {
+            match relay.server.process_at(relay_v4(from), &bytes, unix, sim_ms) {
+                Ok(out) => replies.extend(out),
+                Err(RelayError::RateLimited) => rate_limited += 1,
+                Err(err) => panic!("unexpected relay error during watch catch-up: {err:?}"),
+            }
+        }
+        for reply in replies {
+            relay.socket.send_to(&reply.bytes, reply.endpoint).unwrap();
+        }
+        settle_loopback();
+        watcher_live.service_transport((sim_ms >> 4) as u32);
+
+        let session = watcher_live.sequenced.as_ref().unwrap();
+        if session.started() && started_at_ms.is_none() {
+            started_at_ms = Some(sim_ms);
+            target_seq = session.remote_next_sequence_for_test();
+        }
+        if let Some(start) = started_at_ms
+            && target_seq > 30_000
+            && session.next_sequence_for_test() >= target_seq
+        {
+            caught_up_at_ms = Some(sim_ms - start);
+            break;
+        }
+    }
+
+    assert_eq!(
+        rate_limited, 0,
+        "reply-driven watch catch-up must never trigger relay RateLimited"
+    );
+    let session = watcher_live.sequenced.as_ref().unwrap();
+    let elapsed_ms = caught_up_at_ms.unwrap_or_else(|| {
+        panic!(
+            "watcher did not pull full archive: started={started_at_ms:?} target_seq={target_seq} next_seq={} remote_seq={} ready={}",
+            session.next_sequence_for_test(),
+            session.remote_next_sequence_for_test(),
+            watcher_live.transport.relay_ready(),
+        )
+    });
+    assert!(
+        target_seq >= 35_000,
+        "archive should exceed 32 full 4-PACK pages (got {target_seq} records)"
+    );
+    // Fixed 100 ms (112 ms bucketed) polling across >= 35 pages needs >= 3,900 ms.
+    // Reply-driven pulling capped at 24 pulls / 1,050 ms finishes in ~1,400 ms.
+    assert!(
+        elapsed_ms <= 2_000,
+        "expected fast reply-driven archive pull <= 2,000 ms for {target_seq} records, took {elapsed_ms} ms"
+    );
+
+    // Actually simulate the watcher's world through the players' frames from
+    // the pulled archive and verify exact state-hash parity (no desync).
+    let watcher_boundary = Boundary::new(watcher_live);
+    watcher_boundary.advance_clock((sim_ms >> 4) as u32);
+    for _ in 0..=players_frame + 4 {
+        production_frame(&mut watcher_world, &rules, &watcher_boundary);
+        if watcher_world.session().binary_frame() >= players_frame {
+            break;
+        }
+    }
+    assert_eq!(
+        watcher_world.session().binary_frame(),
+        players_frame,
+        "watcher should simulate through the pulled archive frames"
+    );
+    assert_eq!(
+        watcher_world.state_hash(),
+        players_hash,
+        "watcher world state hash must match the players' world after archive catch-up"
+    );
+}
+
+/// Two games whose players are on different relays: either player's speed and
+/// pause reach both at one frame, whichever relay decides, and the two worlds
+/// stay the same.
+#[test]
+fn games_on_two_linked_relays_change_speed_and_pause_together() {
+    use crate::net::live_commands::MatchPauseChange;
+
+    let (mut worlds, rules, _, boundaries, mut relays) = linked_pair();
+    let mut committed = [const { std::collections::BTreeMap::new() }; 2];
+    let mut now_ms = 16_000;
+    let mut run = |worlds: &mut [Simulation; 2], limit: u32, done: &dyn Fn(&[u32; 2]) -> bool| {
+        for _ in 0..limit {
+            now_ms += 16;
+            service_pair(worlds, &boundaries, now_ms);
+            relays.pass(now_ms);
+            for (side, (world, boundary)) in worlds.iter_mut().zip(&boundaries).enumerate() {
+                boundary
+                    .live
+                    .borrow_mut()
+                    .service_transport((now_ms >> 4) as u32);
+                for _ in 0..4 {
+                    // The app's own rule for when a frame may run.
+                    let frame = world.session().binary_frame();
+                    if !world.pending_network_wait()
+                        && frame != 0
+                        && frame > boundary.live.borrow().committed_frontier()
+                        || !production_frame(world, &rules, boundary)
+                            .tick
+                            .frame_committed
+                    {
+                        break;
+                    }
+                    committed[side].insert(world.session().binary_frame(), world.state_hash());
+                }
+                assert!(world.pending_network_interruption().is_none());
+            }
+            if done(
+                &worlds
+                    .each_ref()
+                    .map(|world| world.session().binary_frame()),
+            ) {
+                return true;
+            }
+        }
+        false
+    };
+    let speeds = || {
+        let speed = |boundary: &Boundary| boundary.live.borrow().match_speed().unwrap();
+        [speed(&boundaries[0]), speed(&boundaries[1])]
+    };
+    let pauses = || {
+        let pause = |boundary: &Boundary| boundary.live.borrow().multiplayer_pause().unwrap();
+        [pause(&boundaries[0]), pause(&boundaries[1])]
+    };
+    assert!(
+        run(&mut worlds, 400, &|frames| frames
+            .iter()
+            .all(|&frame| frame >= 12)
+            && speeds().iter().all(|speed| speed.available)
+            && pauses().iter().all(|pause| pause.available)),
+        "both games are offered the speed and the pause"
+    );
+
+    // Each player in turn: the second is on the relay that only asks.
+    for (player, rate) in [(1, 20), (0, 15)] {
+        let mut live = boundaries[player].live.borrow_mut();
+        assert!(live.request_match_speed(rate));
+        drop(live);
+        assert!(
+            run(&mut worlds, 100, &|_| speeds()
+                .iter()
+                .all(|speed| speed.frames_per_second == rate)),
+            "both games run at player {player}'s speed"
+        );
+    }
+
+    // The second player pauses and the first resumes.
+    let mut live = boundaries[1].live.borrow_mut();
+    assert!(live.request_multiplayer_pause(true));
+    drop(live);
+    assert!(
+        run(&mut worlds, 200, &|_| pauses()
+            .iter()
+            .all(|pause| pause.paused && !pause.pending)),
+        "both games pause"
+    );
+    run(&mut worlds, 60, &|_| false);
+    let stopped = pauses();
+    assert_eq!(stopped[0], stopped[1]);
+    assert_eq!(stopped[0].epoch, 1);
+    for world in &worlds {
+        assert_eq!(world.session().binary_frame(), stopped[0].frame + 1);
+    }
+    assert_eq!(worlds[0].state_hash(), worlds[1].state_hash());
+
+    let mut live = boundaries[0].live.borrow_mut();
+    assert!(live.request_multiplayer_pause(false));
+    drop(live);
+    let after = stopped[0].frame + 20;
+    assert!(
+        run(&mut worlds, 300, &|frames| frames
+            .iter()
+            .all(|&frame| frame > after)),
+        "both games go on"
+    );
+    for pause in pauses() {
+        assert!(!pause.paused && !pause.pending);
+        assert_eq!(pause.epoch, 2);
+    }
+    // Each player is told what the other did.
+    for (player, paused) in [(0, true), (1, false)] {
+        assert_eq!(
+            boundaries[player].live.borrow_mut().take_pause_changes(),
+            [MatchPauseChange {
+                house: 1 - player as i8,
+                paused
+            }]
+        );
+    }
+    let compared = committed[0]
+        .iter()
+        .filter(|(frame, hash)| {
+            let other = committed[1].get(frame);
+            assert!(other.is_none_or(|other| other == *hash), "frame {frame}");
+            other.is_some()
+        })
+        .count();
+    assert!(compared > 40, "{compared} frames compared");
+}

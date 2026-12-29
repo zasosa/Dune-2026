@@ -1,0 +1,132 @@
+name: Installers
+on:
+  push:
+    tags: ['v*']
+    branches: ['sunrift-**', main]
+    paths: ['engine/**', 'game/**', 'packaging/**', '.github/workflows/build.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: installers-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CARGO_TERM_COLOR: never
+jobs:
+  data:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          v="$(cat packaging/VERSION)"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$v" ]; then echo "packaging/VERSION says $v"; exit 1; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.13' }
+      - run: pip install -r game/tools/requirements.txt
+      - run: python game/tools/build_data.py SunriftData
+      - uses: taiki-e/install-action@v2
+        with: { tool: 'cargo-about@0.9.2' }
+      - run: cd engine && cargo about generate --locked --fail -c ../packaging/about.toml -o ../THIRD_PARTY_LICENSES.html ../packaging/about.hbs
+      - run: mv THIRD_PARTY_LICENSES.html SunriftData/
+      - run: tar cf data.tar SunriftData
+      - uses: actions/upload-artifact@v4
+        with: { name: data, path: data.tar, retention-days: 3 }
+  linux:
+    needs: data
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: engine }
+      - run: cd engine && cargo build --release --locked --bin vera20k
+      - uses: actions/download-artifact@v4
+        with: { name: data }
+      - run: tar xf data.tar && packaging/linux/build.sh engine/target/release/vera20k SunriftData out ${{ needs.data.outputs.version }}
+      - uses: actions/upload-artifact@v4
+        with: { name: linux, path: out/* }
+  windows:
+    needs: data
+    runs-on: windows-latest
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: engine }
+      - run: cargo build --release --locked --bin vera20k
+        working-directory: engine
+        env: { RUSTFLAGS: '-C target-feature=+crt-static' }
+      - uses: actions/download-artifact@v4
+        with: { name: data }
+      - name: Installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $p = New-Item -ItemType Directory package
+          tar xf data.tar -C $p
+          Copy-Item engine/target/release/vera20k.exe $p/Sunrift.exe
+          Copy-Item engine/LICENSE-GPL $p/LICENSE-GPL.txt
+          Copy-Item README.md, NOTICE.md, engine/LEGAL.md $p
+          Copy-Item engine/LICENSES $p/LICENSES -Recurse
+          $exe = "$env:RUNNER_TEMP\inno.exe"
+          Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-7_1_0/innosetup-7.1.0-x64.exe' -OutFile $exe
+          if ((Get-FileHash $exe).Hash -ne '0362a383ed217d4c4239b5933866dd96d3eb2102737da92f80f6057a4b40df2f') { throw 'Inno Setup checksum' }
+          Start-Process $exe -Wait -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$env:RUNNER_TEMP\inno`""
+          & "$env:RUNNER_TEMP\inno\ISCC.exe" "/DVersion=${{ needs.data.outputs.version }}" "/DPackage=$p" "/DOutput=$pwd\out" packaging\windows\sunrift.iss
+          if ($LASTEXITCODE) { throw 'Inno Setup failed' }
+      - name: Install it and check that the program starts
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $s = (Get-ChildItem out\*.exe).FullName
+          $r = Start-Process $s -Wait -PassThru -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/CURRENTUSER',"/DIR=`"$env:RUNNER_TEMP\Sunrift`""
+          if ($r.ExitCode) { throw "setup exit code $($r.ExitCode)" }
+          if (-not (Test-Path "$env:RUNNER_TEMP\Sunrift\SunriftData\sunrift.json")) { throw 'game data is missing' }
+          $g = Start-Process "$env:RUNNER_TEMP\Sunrift\Sunrift.exe" -PassThru
+          Start-Sleep 30
+          Get-ChildItem "$env:LOCALAPPDATA\Sunrift" -Recurse -Filter ra2.log -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_ -Tail 40 }
+          if ($g.HasExited -and $g.ExitCode) { throw "Sunrift ended with code $($g.ExitCode)" }
+          if (-not $g.HasExited) { Stop-Process $g }
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: out/* }
+  macos:
+    needs: data
+    runs-on: macos-15
+    env: { MACOSX_DEPLOYMENT_TARGET: '11.0' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: 'aarch64-apple-darwin,x86_64-apple-darwin' }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: engine }
+      - run: cd engine && cargo build --release --locked --bin vera20k --target aarch64-apple-darwin --target x86_64-apple-darwin
+      - run: lipo -create -output sunrift engine/target/aarch64-apple-darwin/release/vera20k engine/target/x86_64-apple-darwin/release/vera20k
+      - uses: actions/download-artifact@v4
+        with: { name: data }
+      - run: tar xf data.tar && packaging/macos/build.sh sunrift SunriftData out ${{ needs.data.outputs.version }}
+      - name: Install it and check that the program starts
+        run: |
+          hdiutil attach -quiet -mountpoint /tmp/disk out/*.dmg && cp -R /tmp/disk/Sunrift.app /Applications/ && hdiutil detach -quiet /tmp/disk
+          /Applications/Sunrift.app/Contents/MacOS/Sunrift > run.txt 2>&1 & pid=$!
+          sleep 25; tail -40 run.txt; find ~/Library/Application\ Support/Sunrift -name ra2.log -exec tail -40 {} \; || true
+          kill -0 $pid
+          kill $pid
+      - uses: actions/upload-artifact@v4
+        with: { name: macos, path: out/* }
+  release:
+    if: github.ref_type == 'tag'
+    needs: [data, linux, windows, macos]
+    runs-on: ubuntu-24.04
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: got }
+      - run: rm -rf got/data && gh release create "$GITHUB_REF_NAME" got/*/* --title "Sunrift ${{ needs.data.outputs.version }}" --notes-file packaging/release-notes.md
+        env: { GH_TOKEN: '${{ github.token }}' }
