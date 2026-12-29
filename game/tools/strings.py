@@ -9,6 +9,7 @@ TXT_READY=READY|TXT_HOLD=HOLD|TXT_PRIMARY=PRIMARY|TXT_PRI=PRI|TXT_LOW_POWER=LOW 
 Name:Civilian=Civilian|Brief:Head=The rift opens|Brief:Tiraun=House Tiraun builds in sandstone and lives by its wells. Hold the rock, guard the harvesters.|Brief:Karvoss=House Karvoss burns ember to forge iron. Strike early and never let the furnaces cool.|Brief:Ixemar=House Ixemar reads the desert like a star chart. Choose the hour, then choose the ground.|Brief:Veydran=House Veydran keeps its secrets under grey domes. Let the others bleed, then move.|THEME:Intro=Desert Wind|THEME:March=The Long March|Tip:Repair=Repair|Tip:Sell=Sell|Tip:Diplomacy=Diplomacy|Tip:Options=Options'''
 def spell(k):
     n=re.split('[:]',k,maxsplit=1)[-1]
+    if k.startswith('LETTER_'): return k[7:]
     if k.startswith('TXT_'): n=k[4:].removesuffix('_DESC').replace('_',' ').capitalize(); return n
     if k.startswith('STT:'): n=re.sub(r'^(Main|Single|Sound|Load|Host|Guest|Lobby|Keyboard|Options|MPScore|StandScore|IG\w+?Opt|MainOpt|SoundOpt|Diplomacy|ConfirmExit|Reconnect|WOL)?(Opt)?(Button|CBox|Slider|Label|List|Combo|Edit)?','',n) or n
     return re.sub(r'(?<=[a-z])(?=[A-Z0-9])',' ',n).replace('_',' ')

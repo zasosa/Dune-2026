@@ -4,6 +4,16 @@ import numpy as np
 from scipy.ndimage import gaussian_filter
 from formats import lzo,lcw
 def inside(n,x,y,m=0): return n+m<x+y<=3*n-m and abs(x-y)<n-m
+def picture(n,rock,used,terr,starts):
+    """The small map picture of the setup pages: three bytes a pixel, the visible part of the map only."""
+    W,H=(n-4)*4,(n-8)*2; o=np.zeros((H,W,3),np.uint8)
+    for j in range(H):
+        for i in range(W):
+            u=(i+.5)/2+4-n; v=(j+.5)+8+n; x,y=int((u+v)/2+.5),int((v-u)/2+.5)
+            if not inside(n,x,y): continue
+            up=rock[y-1,x-1]; c=(196,98,56) if rock[y,x] else (150,74,44) if up else (222,176,112)
+            o[j,i]=(238,112,30) if (x,y) in used else (112,54,38) if (x,y) in terr else c
+    return W,H,o
 def make(name,n,starts,seed,ember=1.0,author='Sunrift'):
     rng=random.Random(seed); S=2*n+2; r=np.random.default_rng(seed); h=gaussian_filter(r.normal(size=(S,S)),3.2); h/=h.std()
     st=[]
@@ -49,6 +59,6 @@ def make(name,n,starts,seed,ember=1.0,author='Sunrift'):
     t=f'[Basic]\nName={name}\nAuthor={author}\nNewINIFormat=4\nMultiplayerOnly=1\nOfficial=no\nGameMode=standard\nMinPlayer=2\nMaxPlayer={starts}\n\n'
     t+=f'[Map]\nTheater=DESERT\nSize=0,0,{n},{n}\nLocalSize=2,4,{n-4},{n-8}\n\n[Lighting]\nAmbient=1.0\nRed=1.0\nGreen=1.0\nBlue=1.0\nGround=0.0\nLevel=0.0\n\n'
     t+='[Waypoints]\n'+''.join(f'{i}={y*1000+x}\n' for i,(x,y) in enumerate(st))+'\n[Terrain]\n'+''.join(f'{y*1000+x}={v}\n' for (x,y),v in sorted(terr.items()))
-    t+='\n[OverlayPack]\n'+lcw(bytes(ov))+'\n[OverlayDataPack]\n'+lcw(bytes(od))+'\n[IsoMapPack5]\n'+lzo(cells)
+    t+='\n[OverlayPack]\n'+lcw(bytes(ov))+'\n[OverlayDataPack]\n'+lcw(bytes(od))+'\n[IsoMapPack5]\n'+lzo(cells); W,H,p=picture(n,rock,used,terr,st); t+=f'\n[Preview]\nSize=0,0,{W},{H}\n\n[PreviewPack]\n'+lzo(p.tobytes())
     return t,dict(rock=rock,starts=st,ember=len(used),cells=len(cells)//11)
 ALL=[('redbasin2.map','Red Basin',60,2,7),('twinsinks2.map','Twin Sinks',52,2,21),('fourwinds4.map','Four Winds',76,4,33)]
