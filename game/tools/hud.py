@@ -1,5 +1,5 @@
 """On-map markers: health bars, cargo pips, placement cells, repair wrench, and the unexplored-ground edges. All painted here."""
-import math, numpy as np
+import math, struct, numpy as np
 from PIL import Image, ImageDraw
 import formats as F, cursors
 K=4; INK=(22,14,16,255)
@@ -56,6 +56,13 @@ def edges(low):
 LUT=''  # filled below
 import os; LUT=open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'shroud_edges.txt')).read()
 SIZES=dict(pips='12,12',pips2='12,12',pipbrd='36,10',place='60,30',wrench='33,26',poweroff='33,26')
+def depth():
+    """Building depth shape: walls fall back from the front corner, so that vehicles beside a building are not cut by it."""
+    W,H=640,560; x=np.abs(np.arange(W)-W//2+.5)/2; row=(65-np.minimum(x,64)).round().clip(1,65).astype(np.uint8); return np.repeat(row[None],H,0)
+def depth_file():
+    a=depth(); H,W=a.shape; ax,ay=0xC6,0x1BE   # the engine's anchor in this picture; our front corner column is W/2, 60 rows above the end
+    return struct.pack('<HHHH',0,W,H,1)+struct.pack('<HHHHIIII',W//2-ax,H-60-ay,W,H,1,0,0,32)+a.tobytes()
 def build(w,o):
+    w('buildngz.sha',depth_file())
     for n,f in dict(pips=pips(),pips2=pips2(),pipbrd=borders(),place=place(),wrench=badges('repair',8),poweroff=badges('power',8)).items(): F.apng(f,os.path.join(o,n+'.png'))
     w('shroud.shp',F.shp(edges(2),60,30)); w('fog.shp',F.shp(edges(74),60,30))

@@ -5,7 +5,7 @@ from scipy.ndimage import gaussian_filter, label
 SRC=os.environ.get('SHEETS',os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..','art','sheets'))
 CELL=dict(yard=(0,0),refinery=(1,0),works=(2,0),powerplant=(3,0),gunpost=(0,1),outpost=(1,1),rocketpost=(2,1),barracks=(3,1))
 FOOT=dict(yard=(3,3),refinery=(4,3),works=(4,3),powerplant=(2,2),gunpost=(1,1),outpost=(2,2),rocketpost=(1,1),barracks=(3,2))
-CAN=dict(yard=(200,190,30),refinery=(240,220,38),works=(240,220,36),powerplant=(140,130,24),gunpost=(76,100,26),outpost=(140,160,44),rocketpost=(76,100,26),barracks=(176,160,30))
+CAN=dict(yard=(200,190,30),refinery=(240,220,38),works=(240,220,36),powerplant=(140,180,24),gunpost=(76,100,26),outpost=(140,220,44),rocketpost=(76,100,26),barracks=(176,160,30))
 FIT=dict(yard=.94,refinery=.88,works=.92,powerplant=.92,gunpost=1.02,outpost=.80,rocketpost=.92,barracks=.92)
 FLIP=('refinery','works')   # mirrored, so that ramp and doors face the side where the engine docks and exits
 def sheet(h): return Image.open(f'{SRC}/{h}.png').convert('RGBA')

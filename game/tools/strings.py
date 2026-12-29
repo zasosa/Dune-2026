@@ -13,7 +13,7 @@ def spell(k):
     if k.startswith('STT:'): n=re.sub(r'^(Main|Single|Sound|Load|Host|Guest|Lobby|Keyboard|Options|MPScore|StandScore|IG\w+?Opt|MainOpt|SoundOpt|Diplomacy|ConfirmExit|Reconnect|WOL)?(Opt)?(Button|CBox|Slider|Label|List|Combo|Edit)?','',n) or n
     return re.sub(r'(?<=[a-z])(?=[A-Z0-9])',' ',n).replace('_',' ')
 def table():
-    s={k:spell(k) for k in open(os.path.join(HERE,'ui_keys.txt')).read().split()}
+    s={k:'None' if k=='GUI:NoneAsSymbols' else spell(k) for k in open(os.path.join(HERE,'ui_keys.txt')).read().split()}
     for l in T.split('\n'):
         for e in l.split('|'): k,v=e.split('=',1); s[k]=v.replace('\\n','\n')
     return s
