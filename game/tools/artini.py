@@ -26,7 +26,7 @@ def art():
     s+=sec('FootSequence',Ready='0,1,1',Guard='0,1,1',Prone='0,1,1',Walk='8,6,6',FireUp='56,2,2',Down='0,1,1',Crawl='8,6,6',Up='0,1,1',FireProne='56,2,2',Idle1='0,1,1',Idle2='0,1,1',Die1='72,6,0',Die2='72,6,0',Die3='72,6,0',Die4='72,6,0',Die5='72,6,0',Cheer='0,1,1',Panic='8,6,6',Paradrop='0,1,1')
     for n in BUILD: s+=sec(n+'MK',NewTheater='no',Theater='no',Normalized='yes',Shadow='yes',**pic(n+'MK'))
     for n in SPIRES: s+=sec(n,Foundation='1x1',Theater='no',**pic(n))
-    for n,k in dict(BOOMS=dict(Rate='900',Report='BoomSmall'),BOOML=dict(Rate='900',Report='BoomLarge'),PUFF=dict(Rate='900'),DUST=dict(Rate='900'),SMOKE=dict(Rate='500'),FLASH=dict(Rate='1200')).items():
+    for n,k in dict(BOOMS=dict(Rate='450',ZAdjust='-90',Report='BoomSmall'),BOOML=dict(Rate='450',ZAdjust='-90',Report='BoomLarge'),PUFF=dict(Rate='450',ZAdjust='-90'),DUST=dict(Rate='450'),SMOKE=dict(Rate='225',ZAdjust='-90'),FLASH=dict(Rate='900')).items():
         a=sp.get(n); s+=sec(n,Normalized='yes',Translucent='no',Layer='ground' if n!='SMOKE' else 'top',LoopCount='1',Start='0',End=a[2] if a else 1,**k,**pic(n))
     s+=sec('MOUSE',PictureSize='55,43')
     for n,v in hud.SIZES.items(): s+=sec(n.upper(),PictureSize=v)

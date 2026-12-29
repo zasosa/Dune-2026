@@ -48,6 +48,16 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: data }
       - run: tar xf data.tar && packaging/linux/build.sh engine/target/release/vera20k SunriftData out ${{ needs.data.outputs.version }}
+      - name: Install it and check that the program starts
+        run: |
+          sudo apt-get install -y ./out/*.deb xvfb mesa-vulkan-drivers libvulkan1
+          chmod +x out/*.AppImage
+          for run in "/usr/bin/sunrift" "$(ls $PWD/out/*.AppImage)"; do
+            export HOME=$(mktemp -d)
+            (cd / && APPIMAGE_EXTRACT_AND_RUN=1 timeout 40 xvfb-run -a "$run") > run.txt 2>&1 && code=0 || code=$?
+            find $HOME -name ra2.log -exec grep -E 'GPU initialized|ERROR| E |Main-menu' {} \; | cut -c1-240
+            [ $code = 124 ] || { tail -40 run.txt; echo "$run ended with code $code"; exit 1; }
+          done
       - uses: actions/upload-artifact@v4
         with: { name: linux, path: out/* }
   windows:
