@@ -108,18 +108,29 @@ jobs:
           if (-not $g.HasExited) { Stop-Process $g }
       - uses: actions/upload-artifact@v4
         with: { name: windows, path: out/* }
-  macos:
+  macos-program:
     needs: data
     runs-on: macos-15
+    strategy:
+      matrix: { target: [aarch64-apple-darwin, x86_64-apple-darwin] }
     env: { MACOSX_DEPLOYMENT_TARGET: '11.0' }
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-        with: { targets: 'aarch64-apple-darwin,x86_64-apple-darwin' }
+        with: { targets: '${{ matrix.target }}' }
       - uses: Swatinem/rust-cache@v2
-        with: { workspaces: engine, cache-on-failure: true }
-      - run: cd engine && cargo build --release --locked --bin vera20k --target aarch64-apple-darwin --target x86_64-apple-darwin
-      - run: lipo -create -output sunrift engine/target/aarch64-apple-darwin/release/vera20k engine/target/x86_64-apple-darwin/release/vera20k
+        with: { workspaces: engine, cache-on-failure: true, key: '${{ matrix.target }}' }
+      - run: cd engine && cargo build --release --locked --bin vera20k --target ${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        with: { name: 'program-${{ matrix.target }}', path: 'engine/target/${{ matrix.target }}/release/vera20k', retention-days: 3 }
+  macos:
+    needs: [data, macos-program]
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: 'program-*', path: program }
+      - run: lipo -create -output sunrift program/*/vera20k && chmod +x sunrift
       - uses: actions/download-artifact@v4
         with: { name: data }
       - run: tar xf data.tar && packaging/macos/build.sh sunrift SunriftData out ${{ needs.data.outputs.version }}
@@ -141,5 +152,5 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { path: got }
-      - run: rm -rf got/data && gh release create "$GITHUB_REF_NAME" got/*/* --title "Sunrift ${{ needs.data.outputs.version }}" --notes-file packaging/release-notes.md
+      - run: rm -rf got/data got/program-* && gh release create "$GITHUB_REF_NAME" got/*/* --title "Sunrift ${{ needs.data.outputs.version }}" --notes-file packaging/release-notes.md
         env: { GH_TOKEN: '${{ github.token }}' }
