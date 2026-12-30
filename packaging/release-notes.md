@@ -2,6 +2,8 @@ New look: the buildings and vehicles of all four houses are repainted, weathered
 
 All seven maps have new terrain with dunes, broken cliffs and mountains.
 
+The desert is calm most of the time now. Every few minutes wind comes up for about half a minute, with blowing sand, whirlwinds and sound. It can still be switched off in the settings.
+
 This is a free fan project and has no connection to the owners of Dune.
 
 - **Mac:** open the `.dmg` and drag Sunrift into Applications. The app is not signed with a paid Apple certificate, so the first time go to System Settings > Privacy & Security and press **Open Anyway**.

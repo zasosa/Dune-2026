@@ -1,27 +1,32 @@
 class_name Wind
 extends Node2D
-## Weather over the desert: sand that snakes over the ground, flying grains, gusts and small whirlwinds.
+## Weather over the desert. Mostly it is calm; now and then wind comes up for half a minute, with sand that snakes
+## over the ground, flying grains, gusts and small whirlwinds.
 ## Everything thick stays below units and buildings; what drifts above them is thin.
 
 const GRAINS := 70
+const CALM := [80.0, 170.0]             ## seconds without wind, from and to
+const SPELL := [22.0, 38.0]             ## seconds of wind
 static var on := true
 
 var world: World
 var camera: ViewCamera
 var time := 0.0
-var strength := 0.4                    ## 0 calm, 1 a strong gust
+var strength := 0.0                    ## 0 calm, 1 a strong gust
 var drift := Vector2.ZERO              ## how far the wind has carried the sand, in screen units
 var blow := Vector2(1.0, 0.32).normalized()
 var sheet := ColorRect.new()
 var grains: Array = []
 var devils: Array[Devil] = []
+var _calm := randf_range(45.0, 90.0)
+var _spell := 0.0
 var _gust := 0.0
-var _next_gust := 9.0
+var _next_gust := 0.0
 
 const CODE := "shader_type canvas_item;
 uniform sampler2D noise : repeat_enable, filter_linear;
 uniform sampler2D sand : filter_linear;
-uniform vec2 origin; uniform vec2 area; uniform vec2 drift; uniform vec2 blow; uniform float strength; uniform float tiles;
+uniform vec2 origin; uniform vec2 area; uniform vec2 drift; uniform vec2 blow; uniform float strength; uniform float fade; uniform float tiles;
 void fragment() {
 	vec2 p = origin + UV * area;
 	vec2 g = vec2(p.x / 128.0 + p.y / 64.0, p.y / 64.0 - p.x / 128.0) / tiles;
@@ -33,7 +38,7 @@ void fragment() {
 	float fine = texture(noise, vec2(along.x / 700.0, along.y / 70.0 + bend * 2.0)).r;
 	float where = texture(noise, (p - drift * 0.55) / 2600.0 + 0.37).r;
 	float veil = smoothstep(0.50, 0.72, thin) * (0.45 + 0.55 * fine) * smoothstep(0.62 - 0.32 * strength, 0.80, where + 0.18 * strength);
-	COLOR = vec4(1.0, 0.90, 0.69, veil * mix(0.22, 0.62, open) * (0.40 + 0.60 * strength));
+	COLOR = vec4(1.0, 0.90, 0.69, veil * mix(0.22, 0.62, open) * (0.40 + 0.60 * strength) * fade);
 }"
 
 
@@ -70,12 +75,26 @@ func _process(dt: float) -> void:
 		return
 	time += dt
 	blow = Vector2.from_angle(0.30 + 0.22 * sin(time * 0.021))
+	_spell -= dt
+	if _spell <= 0.0:
+		_calm -= dt
+		if _calm <= 0.0:
+			_spell = randf_range(SPELL[0], SPELL[1])
+			_calm = randf_range(CALM[0], CALM[1])
+			_next_gust = randf_range(5.0, 10.0)
 	_next_gust -= dt
 	if _next_gust <= 0.0:
 		_gust = randf_range(4.0, 8.0)
-		_next_gust = _gust + randf_range(14.0, 32.0)
+		_next_gust = _gust + randf_range(8.0, 16.0)
 	_gust -= dt
-	strength = move_toward(strength, 1.0 if _gust > 0.0 else 0.35 + 0.15 * sin(time * 0.31), dt * 0.28)
+	var goal := 0.0
+	if _spell > 0.0:
+		goal = 1.0 if _gust > 0.0 else 0.45
+	strength = move_toward(strength, goal, dt * (0.28 if goal > strength else 0.12))
+	sheet.visible = strength > 0.0
+	if strength <= 0.0:
+		queue_redraw()
+		return
 	drift += blow * dt * lerpf(90.0, 330.0, strength)
 	var a := camera.area()
 	sheet.position = a.position
@@ -86,10 +105,16 @@ func _process(dt: float) -> void:
 	m.set_shader_parameter("drift", drift)
 	m.set_shader_parameter("blow", blow)
 	m.set_shader_parameter("strength", strength)
-	if devils.size() < 2 and randf() < dt * 0.08:
+	m.set_shader_parameter("fade", fade())
+	if strength > 0.35 and devils.size() < 2 and randf() < dt * 0.08:
 		_whirl(a)
 	devils = devils.filter(func(d): return is_instance_valid(d) and not d.is_queued_for_deletion())
 	queue_redraw()
+
+
+## How much of the wind can be seen and heard: nothing in a calm.
+func fade() -> float:
+	return smoothstep(0.0, 0.35, strength)
 
 
 func _whirl(a: Rect2) -> void:
@@ -107,11 +132,13 @@ func _whirl(a: Rect2) -> void:
 
 
 func _draw() -> void:
+	if strength <= 0.0:
+		return
 	var a := camera.area()
 	for g in grains:
 		var p: Vector2 = g[0] * a.size * 1.2 + drift * 2.2 * g[1] - a.position
 		p = a.position + Vector2(fposmod(p.x, a.size.x), fposmod(p.y, a.size.y))
-		draw_line(p, p - blow * lerpf(7.0, 30.0, strength) * g[1], Color(1.0, 0.93, 0.76, 0.10 + 0.30 * strength), 1.3)
+		draw_line(p, p - blow * lerpf(7.0, 30.0, strength) * g[1], Color(1.0, 0.93, 0.76, (0.10 + 0.30 * strength) * fade()), 1.3)
 
 
 ## A small whirlwind that wanders over the sand and falls apart on rock.

@@ -55,7 +55,7 @@ func wind(strength: float) -> void:
 		air.stream.loop = true
 	if not air.playing:
 		air.play()
-	air.volume_db = linear_to_db(maxf(sound_level * (0.10 + 0.30 * strength), 0.0001))
+	air.volume_db = linear_to_db(maxf(sound_level * (0.10 + 0.30 * strength) * smoothstep(0.0, 0.35, strength), 0.0001))
 	air.pitch_scale = 0.9 + 0.2 * strength
 
 
