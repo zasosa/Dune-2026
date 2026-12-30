@@ -5,6 +5,7 @@ var unit: Unit
 var art: Dictionary
 var look := {}                        ## sheet name -> texture, size, offset, columns
 var shake := 0.0
+var shots_fired := 0
 var hull := 0.0                       ## where the hull points; without a turret it turns to aim
 
 
@@ -66,7 +67,8 @@ func muzzle() -> Vector2:
 	if not art.has("muzzle"):
 		return Vector2.INF
 	var tips: Array = art.muzzle[frame_of(unit.facing, 8) if unit.def.foot else frame_of(unit.aim if look.has("turret") else hull, 32)]
-	var tip: Array = tips.pick_random()
+	var tip: Array = tips[shots_fired % tips.size()]      # the tubes fire in turn
+	shots_fired += 1
 	return (Vector2(tip[0], tip[1]) + _gun_place()) * art.scale
 
 

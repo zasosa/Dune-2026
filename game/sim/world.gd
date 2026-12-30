@@ -393,13 +393,13 @@ func _blocked(u: Unit, hit: Array[Unit], dt: float) -> void:
 	var asked := false
 	if u.tries % 4 != 0:
 		for o in hit:
-			if o.side == u.side and _can_step_aside(o) and (o.order != Unit.Order.HARVEST or u.order == Unit.Order.HARVEST):
+			if o.side == u.side and _can_step_aside(o) and (o.order != Unit.Order.HARVEST or u.order == Unit.Order.HARVEST) and not (o.job == "dock" and u.job == "go"):
 				asked = _make_way(o, u) or asked
 	if asked:
 		u.patience = 1.3
 		if u.hold <= 0.0 and (u.path.is_empty() or u.path[-1] != u.goal):
 			u.path = nav.path(u.cell, u.goal)
-	elif whole:
+	elif whole and (p.size() <= u.path.size() * 1.5 + 8 or u.tries > 6):        # a long detour only when waiting did not help
 		u.path = p
 	elif u.path.is_empty() or u.path[-1] != u.goal:
 		u.path = nav.path(u.cell, u.goal)
@@ -1043,8 +1043,15 @@ func _harvest(u: Unit, dt: float) -> void:
 				u.refinery.line.pop_front()
 				u.refinery.visitor = u
 				u.job = "dock"
+				u.docking = 0.0
+				u.cleared = 0
 				send(u, u.refinery.door)
 		"dock":
+			if not u.moving():
+				u.docking += dt
+			if u.docking > 7.0:
+				u.docking = 0.0
+				_clear_lane(u)
 			if u.parked():
 				if u.cell == u.refinery.door:
 					u.job = "unload"
@@ -1070,6 +1077,31 @@ func _harvest(u: Unit, dt: float) -> void:
 				u.think = 0.0
 				u.refinery = null
 				b.visitor = null
+
+
+## Stepping aside was not enough: whoever stands on the way to the door is sent away for good,
+## and the second time the harvester backs off as well so that they can get out.
+func _clear_lane(u: Unit) -> void:
+	var nav: Nav = navs["harvester"]
+	var door: Vector2i = u.refinery.door
+	var lane: Array[Rect2] = [nav.box_at(door)]
+	var at := u.cell
+	for c in nav.path(u.cell, door):
+		lane.append(nav.box_at(at).merge(nav.box_at(c)))
+		at = c
+	for o in units:
+		if o.side == u.side and o != u and o.parked() and o.order != Unit.Order.HARVEST and _hits(o.claim, lane):
+			var to := free_cell(o.kind, o.cell, o, lane, 14, false, o.cell)
+			if to.x >= 0:
+				o.order = Unit.Order.MOVE
+				send(o, to)
+	u.cleared += 1
+	if u.cleared % 2:
+		return
+	var back := free_cell("harvester", u.cell, u, lane, 12, false, u.cell)
+	if back.x >= 0:
+		send(u, back)
+		u.think = 5.0
 
 
 func _ember_near(c: Vector2i) -> Vector2i:

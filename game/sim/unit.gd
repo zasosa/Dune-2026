@@ -30,6 +30,8 @@ var hold := 0.0                      ## stays aside this long before driving on
 var fuss := 0                        ## how often it was held up since the last order
 var think := 0.0
 # harvester
+var docking := 0.0                    ## seconds stood still on the way to the refinery's door
+var cleared := 0                      ## how often others were sent out of its way
 var cargo := 0.0
 var job := "seek"
 var refinery: Building
