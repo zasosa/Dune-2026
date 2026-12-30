@@ -71,9 +71,10 @@ jobs:
         with: { workspaces: engine, cache-on-failure: true }
       - run: cargo build --release --locked --bin vera20k
         working-directory: engine
-        env:   # as VERA20K's own release does: no separate C runtime to install, and a linker that accepts its crash filter
+        env:   # As VERA20K's own release: no separate C runtime to install. The engine replaces one function of
+               # that runtime (its crash filter), so the linker must take the engine's copy, which comes first.
           CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER: rust-lld
-          CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: '-C target-feature=+crt-static'
+          CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: '-C target-feature=+crt-static -C link-arg=/FORCE:MULTIPLE'
       - uses: actions/download-artifact@v4
         with: { name: data }
       - name: Installer
@@ -110,9 +111,12 @@ jobs:
         with: { name: windows, path: out/* }
   macos-program:
     needs: data
-    runs-on: macos-15
     strategy:
-      matrix: { target: [aarch64-apple-darwin, x86_64-apple-darwin] }
+      matrix:
+        include:
+          - { target: aarch64-apple-darwin, os: macos-15 }
+          - { target: x86_64-apple-darwin, os: macos-15-intel }
+    runs-on: ${{ matrix.os }}
     env: { MACOSX_DEPLOYMENT_TARGET: '11.0' }
     steps:
       - uses: actions/checkout@v4
