@@ -1,6 +1,6 @@
-Units speed up, brake and turn smoothly, take corners in curves, recoil when they fire and leave tracks and dust in the sand.
+Soldiers walk, aim and look around with new pictures. Vehicles speed up, brake and turn smoothly, recoil when they fire and leave tracks and dust in the sand.
 
-Buildings move: the Fremen wind wheel turns with the wind, and radar dishes, cranes and lamps are at work while there is power.
+Buildings move: the Fremen wind wheel turns with the wind, radar dishes turn while there is power, cranes swing while a yard builds, chimneys smoke and windows glow.
 
 Your units answer your orders, and an announcer reports what happens. There are five new pieces of desert music.
 

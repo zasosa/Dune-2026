@@ -201,7 +201,7 @@ func _search(kind: String) -> void:
 func _search_on() -> void:
 	if not search.sorted:
 		for i in 40:
-			if search.next >= search.tries.size() or search.good.size() >= 30:
+			if search.next >= search.tries.size() or search.good.size() >= 30 + stuck_on * 40:      # looks further out after each failure
 				var front := Vector2(world.size, world.size) / 2.0
 				if search.kind == "rocket_post":
 					search.good.sort_custom(func(a, b): return Vector2(a).distance_to(front) < Vector2(b).distance_to(front))
