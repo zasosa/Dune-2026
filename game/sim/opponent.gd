@@ -22,6 +22,7 @@ var stuck_on := 0
 var search := {}                       ## the hunt for a building site, spread over many moments
 var site := {}                         ## {kind, cell, laid}: chosen place that is being paved
 var slab_at := Vector2i(-1, -1)
+var failed := {}                       ## kind: how often no place was found
 var skip := {}                         ## kind: time until which it is not tried again for lack of room
 
 
@@ -93,13 +94,18 @@ func _build() -> void:
 				else:
 					stuck_on += 1
 					if stuck_on > 5:
-						skip[line[0].kind] = world.time + 90.0
+						_give_up(line[0].kind)
 						world.cancel(side, line[0].kind)
 						stuck_on = 0
 		return
 	if side.low_power() and world.missing(side, "power").is_empty() and skip.get("power", 0.0) < world.time:
 		_begin("power")
 		return
+	if not site.is_empty():               # finish what is begun, also when an earlier building may be tried again
+		if world.time < site.until and world.missing(side, site.kind).is_empty():
+			_begin(site.kind)
+			return
+		_give_up(site.kind)
 	var want := {}
 	for kind: String in PLAN:
 		want[kind] = want.get(kind, 0) + 1
@@ -107,6 +113,14 @@ func _build() -> void:
 			if world.missing(side, kind).is_empty():
 				_begin(kind)
 			return
+
+
+## No room for this kind: the plan goes on without it, and each further try waits longer.
+func _give_up(kind: String) -> void:
+	failed[kind] = failed.get(kind, 0) + 1
+	skip[kind] = world.time + minf(45.0 * failed[kind], 240.0)
+	if site.get("kind", "") == kind:
+		site = {}
 
 
 ## Houses that pave choose the place first, lay concrete there and only then start the building.
@@ -126,7 +140,7 @@ func _begin(kind: String) -> void:
 			else:
 				stuck_on += 1
 				if stuck_on > 5:
-					skip[kind] = world.time + 90.0
+					_give_up(kind)
 					stuck_on = 0
 		return
 	if site.laid < 9:
@@ -140,8 +154,7 @@ func _begin(kind: String) -> void:
 		world.start(side, kind)
 		site.until = world.time + 45.0
 	else:
-		skip[kind] = world.time + 30.0
-		site = {}
+		_give_up(kind)
 
 
 ## The slab that covers most of the site, or else one that brings the concrete closer to it.

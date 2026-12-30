@@ -1,6 +1,6 @@
 New look: the buildings and vehicles of all four houses are repainted, weathered and dusty, with sand piled at the walls. Concrete is worn and sand blows across it. Spice, rock needles and the sandworm are newly painted, and battles leave craters and scorch marks.
 
-The Long Erg has the new terrain with dunes, broken cliffs and mountains. The other six maps follow.
+All seven maps have new terrain with dunes, broken cliffs and mountains.
 
 This is a free fan project and has no connection to the owners of Dune.
 
