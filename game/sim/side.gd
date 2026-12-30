@@ -1,0 +1,27 @@
+class_name Side
+extends RefCounted
+## One player: money, power and what is being made.
+
+var index := 0
+var house := "t"
+var human := false
+var credits := 0.0
+var made := 0
+var used := 0
+var speed := 1.0                      ## production speed, set by the difficulty for the computer
+var income := 1.0
+## Lines of work. Each entry: {kind, paid, progress, ready}
+var lines := {"yard": [], "barracks": [], "works": []}
+var stats := {built = 0, lost = 0, killed = 0, mined = 0}
+
+
+func low_power() -> bool:
+	return used > made
+
+
+func line_of(kind: String) -> String:
+	return "yard" if Catalog.BUILDINGS.has(kind) else Catalog.UNITS[kind].from
+
+
+func count(kind: String) -> int:
+	return lines[line_of(kind)].filter(func(j): return j.kind == kind).size()

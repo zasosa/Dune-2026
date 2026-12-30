@@ -1,0 +1,518 @@
+class_name Game
+extends Node2D
+## One battle: runs the rules, shows them, and turns clicks into orders.
+
+signal quit_to_menu
+signal restart
+
+var sound: Sound
+var world := World.new()
+var me: Side
+var foe: Side
+var rival := Opponent.new()
+var level := "normal"
+var houses := ["t", "k"]
+var map_name := "twin_plateaus"
+
+var camera := ViewCamera.new()
+var ground := Ground.new()
+var low := Node2D.new()               ## things lying on the ground
+var actors := Node2D.new()
+var high := Node2D.new()
+var marks := Marks.new()
+var hud: Hud
+var unit_views := {}
+var building_views := {}
+
+var selected: Array[Unit] = []
+var chosen: Building
+var placing := ""
+var tool := ""                         ## "attack", "sell" or "repair"
+var drag_from := Vector2.INF
+var drag_to := Vector2.INF
+var hovered: RefCounted
+var groups := {}
+var site := Vector2i(-99, -99)         ## chosen place that own units are still clearing
+var site_wait := 0.0
+var _smoke := 0.0
+var _alarm := -99.0
+var _last_click := -9.0
+var _last_group := [-1, -9.0]
+
+
+func configure(house: String, enemy: String, level_name: String, map_id: String) -> void:
+	houses = [house, enemy]
+	level = level_name
+	map_name = map_id
+
+
+static func load_map(id: String) -> Dictionary:
+	return JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/%s.json" % id))
+
+
+func _ready() -> void:
+	world.unit_added.connect(_on_unit)
+	world.unit_removed.connect(_on_unit_gone)
+	world.building_added.connect(_on_building)
+	world.building_removed.connect(_on_building_gone)
+	world.fired.connect(_on_fired)
+	world.landed.connect(_on_landed)
+	world.notice.connect(func(s: Side, text: String, snd: String):
+		if s == me:
+			hud.say(text)
+			sound.play(snd))
+	world.under_attack.connect(_on_attacked)
+	world.finished.connect(_on_finished)
+	var map := load_map(map_name)
+	ground.setup(map)
+	add_child(ground)
+	low.z_index = -50
+	add_child(low)
+	actors.y_sort_enabled = true
+	add_child(actors)
+	high.z_index = 50
+	add_child(high)
+	var flying := Shots.new()
+	flying.world = world
+	flying.trail = high
+	flying.z_index = 45
+	add_child(flying)
+	marks.game = self
+	marks.z_index = 60
+	add_child(marks)
+	var rings := Rings.new()
+	rings.game = self
+	rings.z_index = -40
+	add_child(rings)
+	hud = Hud.new()
+	hud.game = self
+	world.setup(map, houses, 2500.0, randi())
+	me = world.sides[0]
+	foe = world.sides[1]
+	me.human = true
+	rival.setup(world, foe, level)
+	add_child(hud)
+	var field := EmberField.new()
+	field.setup(world)
+	add_child(field)
+	move_child(field, 1)
+	for c: Vector2i in world.spires:
+		var s := Sprite2D.new()
+		s.texture = Art.texture("effects/spire%d" % world.spires[c])
+		s.centered = false
+		var d: Dictionary = Art.all().spires[str(world.spires[c])]
+		s.position = Iso.center_on_screen(c)
+		s.offset = world.spire_rect(c).position - s.position - Vector2(d.box[0], d.box[1])
+		actors.add_child(s)
+	camera.map_size = world.size
+	camera.side_space = Hud.WIDTH
+	add_child(camera)
+	camera.make_current()
+	for b in world.buildings:
+		if b.side == me:
+			camera.look_at_tile(b.middle() + Vector2(1, 0))
+	ground.show_area(camera.area(), true)
+	hud.say("Destroy every %s building" % Catalog.HOUSES[foe.house].name, 9.0)
+
+
+func _physics_process(dt: float) -> void:
+	if world.over:
+		return
+	world.step(dt)
+	rival.step(dt)
+
+
+func _process(dt: float) -> void:
+	ground.show_area(camera.area())
+	_wait_for_site(dt)
+	selected = selected.filter(func(u): return u.alive)
+	if chosen and not chosen.alive:
+		chosen = null
+	if placing != "" and (me.lines["yard"].is_empty() or not me.lines["yard"][0].ready):
+		placing = ""
+	hovered = _under(get_global_mouse_position()) if not hud.covers(get_viewport().get_mouse_position()) else null
+	_smoke -= dt
+	if _smoke <= 0.0:
+		_smoke = 0.35
+		for b in world.buildings:
+			if b.hp < b.max_hp() * 0.5:
+				var at := b.bounds.get_center() + Vector2(randf_range(-0.2, 0.2) * b.bounds.size.x, randf_range(-0.2, 0.1) * b.bounds.size.y)
+				high.add_child(Fx.make("smoke", at, 0.8, 11.0, 14.0))
+		for u in world.units:
+			if u.job == "fill" and u.kind == "harvester":
+				low.add_child(Fx.make("dust", Iso.to_screen(u.pos) + Iso.to_screen(Vector2.from_angle(u.facing)) * 0.5, 0.7, 14.0))
+			elif u.moving() and not u.def.foot and world.terrain[u.cell.y][u.cell.x] == "s":
+				low.add_child(Fx.make("dust", Iso.to_screen(u.pos - Vector2.from_angle(u.facing) * 0.35), 0.55, 14.0))
+
+
+# ---------------------------------------------------------------- what the rules report
+
+func _far(p: Vector2) -> float:
+	var a := camera.area()
+	var s := Iso.to_screen(p)
+	return clampf(s.distance_to(s.clamp(a.position, a.end)) / 1400.0, 0.0, 1.0)
+
+
+func _on_unit(u: Unit) -> void:
+	var v := UnitView.new()
+	v.setup(u)
+	unit_views[u] = v
+	actors.add_child(v)
+	if u.side == me and world.time > 0.0:
+		sound.play("creditup")
+
+
+func _on_unit_gone(u: Unit) -> void:
+	var v: UnitView = unit_views[u]
+	unit_views.erase(u)
+	var at := Iso.to_screen(u.pos)
+	if u.def.foot:
+		var body: Array = v.look["body"]
+		var f := Fx.new()
+		f.texture = body[0]
+		f.size = body[1]
+		f.offset = body[2]
+		f.cols = body[3]
+		f.from = 72
+		f.count = 6
+		f.rate = 12.0
+		f.linger = 5.0
+		f.position = at
+		low.add_child(f)
+		sound.play("infdie", _far(u.pos))
+	else:
+		high.add_child(Fx.make("booml", at - Vector2(0, 26), 0.8))
+		sound.play("boomlarge", _far(u.pos))
+	v.queue_free()
+
+
+func _on_building(b: Building) -> void:
+	var v := BuildingView.new()
+	v.setup(b)
+	building_views[b] = v
+	actors.add_child(v)
+	if world.time > 0.0:
+		for i in 7:
+			var edge := Vector2(b.cell) + Vector2(randf() * b.def.foot.x, b.def.foot.y)
+			if i % 2:
+				edge = Vector2(b.cell) + Vector2(b.def.foot.x, randf() * b.def.foot.y)
+			high.add_child(Fx.make("dust", Iso.to_screen(edge), 1.1, 11.0))
+		if b.side == me:
+			sound.play("buildingslam")
+
+
+func _on_building_gone(b: Building, sold: bool) -> void:
+	building_views[b].queue_free()
+	building_views.erase(b)
+	if sold:
+		sound.play("creditdown")
+		return
+	for i in b.def.foot.x * b.def.foot.y + 1:
+		var at := b.bounds.position + Vector2(randf_range(0.15, 0.85), randf_range(0.3, 0.9)) * b.bounds.size
+		var f := Fx.make("booml", at, randf_range(0.7, 1.2), randf_range(13.0, 19.0))
+		high.add_child(f)
+	sound.play("boomlarge", _far(b.middle()))
+	if b.side == me:
+		hud.say("%s destroyed" % b.def.name, 4.0, true)
+	elif b.side == foe:
+		hud.say("Enemy %s destroyed" % b.def.name)
+
+
+func _on_fired(from: Vector2, s: Dictionary) -> void:
+	var at := Iso.to_screen(from) - Vector2(0, s.height)
+	high.add_child(Fx.make("flash", at, {"bullet": 0.5, "shell": 1.0, "rocket": 0.8}[s.kind], 26.0))
+	sound.play({"bullet": "shotrifle", "shell": "shotcannon", "rocket": "shotrocket"}[s.kind], _far(from))
+
+
+func _on_landed(s: Dictionary) -> void:
+	var at := Iso.to_screen(s.to) - Vector2(0, 14)
+	if s.kind == "bullet":
+		high.add_child(Fx.make("puff", at + Vector2(randf_range(-8, 8), randf_range(-6, 6)), 0.5, 20.0))
+	else:
+		high.add_child(Fx.make("booms", at, 0.75 if s.kind == "shell" else 0.95, 20.0))
+		sound.play("boomsmall", _far(s.to))
+
+
+func _on_attacked(side: Side, where: Vector2) -> void:
+	if side == me and world.time - _alarm > 12.0 and _far(where) > 0.0:
+		_alarm = world.time
+		hud.say("Under attack", 4.0, true)
+		hud.map_ping(where)
+
+
+func _on_finished(winner: Side) -> void:
+	placing = ""
+	tool = ""
+	get_tree().create_timer(1.5).timeout.connect(func(): hud.show_end(winner == me))
+
+
+# ---------------------------------------------------------------- the player
+
+func mouse_tile() -> Vector2i:
+	return Vector2i(Iso.to_grid(get_global_mouse_position()).floor())
+
+
+func placing_cell() -> Vector2i:
+	var foot: Vector2i = Catalog.BUILDINGS[placing].foot
+	return Vector2i((Iso.to_grid(get_global_mouse_position()) - Vector2(foot) / 2.0).round())
+
+
+## The unit or building whose picture is under a point on the ground.
+func _under(p: Vector2) -> RefCounted:
+	var best: RefCounted = null
+	var best_d := INF
+	for u in world.units:
+		var b := Art.unit_box(u.kind)
+		var r := Rect2(b.position + Iso.to_screen(u.pos), b.size)
+		if r.has_point(p) and r.get_center().distance_to(p) < best_d:
+			best = u
+			best_d = r.get_center().distance_to(p)
+	if best:
+		return best
+	for b in world.buildings:
+		if b.bounds.has_point(p):
+			for s in b.strips:
+				if s.has_point(p):
+					return b
+	return world.taken.get(Vector2i(Iso.to_grid(p).floor()))
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if world.over:
+		return
+	if e is InputEventMouseButton:
+		var left: bool = e.button_index == MOUSE_BUTTON_LEFT
+		var right: bool = e.button_index == MOUSE_BUTTON_RIGHT
+		if OS.get_name() == "macOS" and left and e.ctrl_pressed:
+			left = false
+			right = true
+		if right and e.pressed:
+			_right_click()
+		elif left and e.pressed:
+			if placing != "":
+				_try_place()
+			elif tool != "":
+				_use_tool()
+			else:
+				drag_from = get_global_mouse_position()
+				drag_to = drag_from
+		elif left and drag_from != Vector2.INF:
+			_finish_drag(e.shift_pressed)
+	elif e is InputEventMouseMotion and drag_from != Vector2.INF:
+		drag_to = get_global_mouse_position()
+	elif e is InputEventKey and e.pressed and not e.echo:
+		_key(e)
+
+
+func _key(e: InputEventKey) -> void:
+	match e.keycode:
+		KEY_ESCAPE:
+			if placing != "" or tool != "":
+				placing = ""
+				tool = ""
+			else:
+				hud.show_pause()
+		KEY_A:
+			if not army().is_empty():
+				tool = "attack"
+		KEY_S:
+			world.order_stop(selected)
+		KEY_H:
+			for b in world.buildings:
+				if b.side == me:
+					camera.look_at_tile(b.middle())
+					break
+		KEY_F:
+			select(world.units.filter(func(u): return u.side == me and u.def.damage > 0))
+	if e.keycode >= KEY_1 and e.keycode <= KEY_9:
+		var n := e.keycode - KEY_0
+		if e.is_command_or_control_pressed():
+			groups[n] = selected.duplicate()
+			hud.say("Group %d set" % n)
+		elif groups.has(n):
+			select(groups[n].filter(func(u): return u.alive))
+			var now := Time.get_ticks_msec() / 1000.0
+			if _last_group[0] == n and now - _last_group[1] < 0.4 and not selected.is_empty():
+				camera.look_at_tile(selected[0].pos)
+			_last_group = [n, now]
+
+
+func army() -> Array[Unit]:
+	return selected.filter(func(u): return u.def.damage > 0)
+
+
+func select(list: Array) -> void:
+	selected.assign(list)
+	chosen = null
+	if not selected.is_empty():
+		sound.play("ackselect")
+
+
+func _finish_drag(add: bool) -> void:
+	var r := Rect2(drag_from, Vector2.ZERO).expand(drag_to)
+	drag_from = Vector2.INF
+	if r.size.length() * camera.zoom.x < 8.0:
+		_click(add)
+		return
+	var found := world.units.filter(func(u): return u.side == me and r.intersects(Rect2(Iso.to_screen(u.pos) - Vector2(12, 22), Vector2(24, 26))))
+	var fighters := found.filter(func(u): return u.def.damage > 0)
+	if not fighters.is_empty():
+		found = fighters
+	if add:
+		for u in selected:
+			if not found.has(u):
+				found.append(u)
+	select(found)
+
+
+func _click(add: bool) -> void:
+	var what := _under(get_global_mouse_position())
+	var now := Time.get_ticks_msec() / 1000.0
+	var twice := now - _last_click < 0.35
+	_last_click = now
+	if what is Unit and what.side == me:
+		if twice:
+			var a := camera.area()
+			select(world.units.filter(func(u): return u.side == me and u.kind == what.kind and a.has_point(Iso.to_screen(u.pos))))
+		elif add:
+			var list := selected.duplicate()
+			if list.has(what):
+				list.erase(what)
+			else:
+				list.append(what)
+			select(list)
+		else:
+			select([what])
+	elif what is Building:
+		selected.clear()
+		chosen = what
+		sound.play("menuclick")
+		if what.side == me:
+			hud.open_tab("units" if what.kind in ["barracks", "works"] else "buildings")
+	elif not add:
+		selected.clear()
+		chosen = null
+
+
+func _right_click() -> void:
+	if placing != "" or tool != "":
+		placing = ""
+		tool = ""
+		return
+	order_at(get_global_mouse_position())
+
+
+func order_at(p: Vector2) -> void:
+	var tile := Vector2i(Iso.to_grid(p).floor())
+	if selected.is_empty():
+		if chosen and chosen.side == me and chosen.kind in ["barracks", "works"]:
+			chosen.rally = tile
+			marks.pulse(Iso.center_on_screen(tile), Color(0.6, 1, 0.6))
+		return
+	var what := _under(p)
+	if what and what.side == foe:
+		world.order_attack(selected, what)
+		marks.pulse(Iso.to_screen(what.middle()), Color(1, 0.3, 0.2))
+		var others := selected.filter(func(u): return u.def.damage <= 0)
+		if not others.is_empty() and army().is_empty():
+			world.order_move(others, tile)
+	elif what is Building and what.kind == "refinery" and what.side == me and selected.any(func(u): return u.cargo > 0):
+		world.order_unload(selected, what)
+	elif world.ember.has(tile) and selected.any(func(u): return u.kind == "harvester"):
+		world.order_harvest(selected, tile)
+		var rest := selected.filter(func(u): return u.kind != "harvester")
+		if not rest.is_empty():
+			world.order_move(rest, tile)
+		marks.pulse(Iso.center_on_screen(tile), Color(1, 0.7, 0.2))
+	else:
+		world.order_move(selected, tile.clamp(Vector2i.ONE, Vector2i.ONE * (world.size - 2)))
+		marks.pulse(Iso.center_on_screen(tile), Color(0.6, 1, 0.6))
+	sound.play("ackmove")
+
+
+func _use_tool() -> void:
+	var what := _under(get_global_mouse_position())
+	match tool:
+		"attack":
+			tool = ""
+			if what and what.side == foe:
+				world.order_attack(army(), what)
+				marks.pulse(Iso.to_screen(what.middle()), Color(1, 0.3, 0.2))
+			else:
+				world.order_move(army(), mouse_tile().clamp(Vector2i.ONE, Vector2i.ONE * (world.size - 2)), true)
+				marks.pulse(Iso.center_on_screen(mouse_tile()), Color(1, 0.5, 0.2))
+			sound.play("ackmove")
+		"sell":
+			if what is Building and what.side == me:
+				hud.say("%s sold" % what.def.name)
+				world.sell(what)
+				tool = ""
+		"repair":
+			if what is Building and what.side == me:
+				what.repairing = not what.repairing
+				sound.play("menuclick")
+
+
+func _try_place() -> void:
+	var cell := placing_cell()
+	var why := world.why_not(placing, me, cell)
+	if why == "Units are in the way":
+		_clear_site(cell)
+		site = cell
+		site_wait = 6.0
+		hud.say("Clearing the site", 2.0)
+		return
+	if why != "":
+		hud.say(why, 2.5, true)
+		return
+	if world.place(me, cell):
+		placing = ""
+
+
+func _wait_for_site(dt: float) -> void:
+	if site_wait <= 0.0:
+		return
+	site_wait -= dt
+	if placing == "":
+		site_wait = 0.0
+	elif world.why_not(placing, me, site, false) != "":
+		site_wait = 0.0
+	elif world.place(me, site):
+		placing = ""
+		site_wait = 0.0
+	elif site_wait <= 0.0:
+		hud.say("Units are in the way", 2.5, true)
+
+
+func _clear_site(cell: Vector2i) -> void:
+	var strips := World._moved(Art.outline(me.house, placing), Iso.to_screen(Vector2(cell)))
+	var area: Array[Rect2] = [Art.bounds(strips)]
+	for u in world.claims_hit(area[0]):
+		if u.side == me and u.parked() and u.order != Unit.Order.HARVEST:
+			var to := world.free_cell(u.kind, u.cell, u, area, 14, false, u.cell)
+			if to.x >= 0:
+				u.order = Unit.Order.MOVE
+				world.send(u, to)
+
+
+## From the build menu.
+func pick(kind: String) -> void:
+	var line: Array = me.lines[me.line_of(kind)]
+	if Catalog.BUILDINGS.has(kind) and not line.is_empty():
+		if line[0].kind == kind and line[0].ready:
+			placing = kind
+			tool = ""
+			sound.play("menuclick")
+		else:
+			hud.say("Finish or cancel %s first" % Catalog.title(line[0].kind), 2.5, true)
+		return
+	if world.start(me, kind):
+		sound.play("menuclick")
+
+
+func unpick(kind: String) -> void:
+	if me.count(kind) > 0:
+		world.cancel(me, kind)
+		if placing == kind:
+			placing = ""
+		sound.play("creditdown")

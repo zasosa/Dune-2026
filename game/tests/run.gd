@@ -1,0 +1,276 @@
+extends SceneTree
+## godot --headless --path game -s res://tests/run.gd [-- names]
+## Checks the rules, above all that no two pictures ever cover each other.
+
+const DT := 1.0 / 30.0
+var failed := 0
+var map: Dictionary
+
+
+func _initialize() -> void:
+	map = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/twin_plateaus.json"))
+	var only := OS.get_cmdline_user_args()
+	for name in ["names", "crossing", "placement", "economy", "crowded", "production", "battle"]:
+		if only.is_empty() or name in only:
+			var t := Time.get_ticks_msec()
+			var problem: String = call("test_" + name)
+			print("%s %s (%.1fs)%s" % ["ok  " if problem == "pass" else "FAIL", name, (Time.get_ticks_msec() - t) / 1000.0, "" if problem == "pass" else ": " + problem])
+			failed += int(problem != "pass")
+	quit(failed)
+
+
+func world(seed_value := 1, credits := 2000.0) -> World:
+	var w := World.new()
+	w.setup(map, ["t", "k"], credits, seed_value)
+	return w
+
+
+## Compares the boxes that hold the whole picture of every unit, and the outline of every building.
+func overlap(w: World) -> String:
+	return overlap_in(w)
+
+
+static func overlap_in(w: World) -> String:
+	for i in w.units.size():
+		var a := w.units[i]
+		var box: Rect2 = Art.unit_box(a.kind)
+		var ra := Rect2(box.position + Iso.to_screen(a.pos), box.size)
+		for j in range(i + 1, w.units.size()):
+			var b := w.units[j]
+			var bb: Rect2 = Art.unit_box(b.kind)
+			if ra.intersects(Rect2(bb.position + Iso.to_screen(b.pos), bb.size)):
+				return "%s covers %s at %s" % [a.def.name, b.def.name, a.pos]
+		for b in w.buildings:
+			if ra.intersects(b.bounds):
+				if World._hits(ra, b.strips) and _pixels_touch(a, b):
+					return "%s covers %s at %s" % [a.def.name, b.def.name, a.pos]
+	for i in w.buildings.size():
+		for j in range(i + 1, w.buildings.size()):
+			if World._strips_touch(w.buildings[i].strips, w.buildings[j].strips):
+				return "%s covers %s" % [w.buildings[i].def.name, w.buildings[j].def.name]
+	return ""
+
+
+static var _images := {}
+
+
+static func _image(path: String) -> Image:
+	if not _images.has(path):
+		_images[path] = (load(path) as Texture2D).get_image()
+	return _images[path]
+
+
+## Compares the pictures themselves, two pixels at a time.
+static func _pixels_touch(u: Unit, b: Building) -> bool:
+	var art := Art.unit(u.side.house, u.kind)
+	var ba := Art.building(b.side.house, b.kind)
+	var wall := _image("res://art/buildings/%s_%s.png" % [b.side.house, b.kind])
+	var corner := Iso.to_screen(Vector2(b.cell)) + Vector2(ba.origin[0], ba.origin[1])
+	for part in ["body", "turret"]:
+		if not art.sheets.has(part):
+			continue
+		var s: Dictionary = art.sheets[part]
+		var im := _image("res://art/units/%s_%s_%s.png" % [u.side.house, u.kind, part])
+		var f := UnitView.frame_of(u.aim if part == "turret" else u.facing, 32)
+		if u.def.foot:
+			f = 8 + posmod(-UnitView.frame_of(u.facing, 8), 8) * 6
+		var from := Vector2i(f % int(s.cols), f / int(s.cols)) * Vector2i(int(s.size[0]), int(s.size[1]))
+		for y in range(0, int(s.size[1]), 2):
+			for x in range(0, int(s.size[0]), 2):
+				if im.get_pixel(from.x + x, from.y + y).a < 0.5:
+					continue
+				var at: Vector2 = Iso.to_screen(u.pos) + (Vector2(s.offset[0], s.offset[1]) + Vector2(x, y)) * art.scale
+				var w: Vector2i = Vector2i(((at - corner) / ba.scale).floor())
+				if w.x >= 0 and w.y >= 0 and w.x < wall.get_width() and w.y < wall.get_height() and wall.get_pixelv(w).a > 0.5:
+					# the bare slab is ground; only what stands on it counts
+					if World._hits(Rect2(at, Vector2.ONE), b.strips):
+						return true
+	return false
+
+
+func test_names() -> String:
+	for kind: String in Catalog.BUILD_MENU + Catalog.UNIT_MENU:
+		var d := Catalog.info(kind)
+		if d.name.strip_edges() == "" or d.name.contains("_") or d.text == "" or d.cost <= 0:
+			return kind
+		for h in Catalog.HOUSES:
+			if not ResourceLoader.exists("res://art/icons/%s_%s.png" % [h, kind]):
+				return "no picture for " + kind
+	var seen := {}
+	for kind in Catalog.BUILDINGS.keys() + Catalog.UNITS.keys():
+		if seen.has(Catalog.title(kind)):
+			return "two things are called " + Catalog.title(kind)
+		seen[Catalog.title(kind)] = true
+	return "pass"
+
+
+## Two mixed groups drive through each other in the open desert; all must arrive, none may touch.
+func test_crossing() -> String:
+	for seed_value in 3:
+		var w := world(seed_value + 1)
+		w.units.clear()
+		var groups: Array = [[], []]
+		var kinds := ["tank", "tank", "buggy", "rifleman", "launcher", "rocketeer", "tank", "rifleman", "harvester", "buggy", "tank", "rifleman"]
+		var spots := [Vector2i(17, 29), Vector2i(30, 17)]
+		for g in 2:
+			for k in kinds:
+				var u := w.add_unit(k, w.sides[0], w.free_cell(k, spots[g]))
+				u.order = Unit.Order.IDLE
+				groups[g].append(u)
+		for g in [0, 1, 0]:    # the first group chooses again once the others are under way
+			var list: Array[Unit] = []
+			list.assign(groups[g])
+			w.order_move(list, spots[1 - g])
+		var t := 0.0
+		while t < 150.0:
+			w.step(DT)
+			t += DT
+			var o := overlap(w)
+			if o != "":
+				return o
+			if w.units.all(func(u): return u.parked()):
+				break
+		for g in 2:
+			for u: Unit in groups[g]:
+				if u.pos.distance_to(Vector2(spots[1 - g])) > 11.0:
+					print("     goal %s cell %s path %d tries %d order %d open %s hit %s" % [u.goal, u.cell, u.path.size(), u.tries, u.order, w.navs[u.kind].open(u.goal), w.claims_hit(w.navs[u.kind].box_at(u.goal), u).map(func(o): return [o.kind, o.cell, o.parked()])])
+					return "%s stopped %.0f tiles short after %.0fs (seed %d)" % [u.def.name, u.pos.distance_to(Vector2(spots[1 - g])), t, seed_value]
+		print("     all 24 through in %.0f s, %d still shuffling" % [t, w.units.filter(func(u): return not u.parked()).size()])
+	return "pass"
+
+
+func test_placement() -> String:
+	var w := world()
+	w.units.clear()
+	var side := w.sides[0]
+	var placed := 0
+	for round_no in 4:
+		for kind in ["power", "refinery", "barracks", "works", "radar", "rocket_post"]:
+			var ai := Opponent.new()
+			ai.setup(w, side, "normal")
+			ai.stuck_on = round_no * 2
+			var at := ai._find_place(kind)
+			if at.x >= 0:
+				w.add_building(kind, side, at)
+				placed += 1
+	var o := overlap(w)
+	if o != "":
+		return o
+	print("     %d buildings fit on one plateau" % placed)
+	if placed < 10:
+		return "only %d buildings fit" % placed
+	if w.why_not("power", side, Vector2i(24, 38)) != "Build on solid rock":
+		return "built on sand"
+	if not w.why_not("power", side, w.buildings[0].cell + Vector2i(3, 0)).begins_with("Too close"):
+		return "built wall to wall"
+	return "pass"
+
+
+func test_economy() -> String:
+	var w := world(1, 0.0)
+	var side := w.sides[0]
+	w.time = 0.1
+	var ai := Opponent.new()
+	ai.setup(w, side, "normal")
+	for kind in ["power", "refinery"]:
+		var at := ai._find_place(kind)
+		if at.x < 0:
+			return "no place for %s" % kind
+		w.add_building(kind, side, at)
+	side.income = 1.0
+	var t := 0.0
+	while t < 240.0:
+		w.step(DT)
+		t += DT
+		if OS.has_environment("TRACE") and int(t * 30) % 150 == 0:
+			for u in w.units:
+				if u.kind == "harvester":
+					print("%.0f %s %s goal %s cargo %.0f tries %d" % [t, u.job, u.cell, u.goal, u.cargo, u.tries])
+		if int(t * 30) % 6 == 0:
+			var o := overlap(w)
+			if o != "":
+				return o
+	print("     one harvester brought %d credits in 4 minutes" % side.stats.mined)
+	return "pass" if side.stats.mined >= 1400 else "only %d credits" % side.stats.mined
+
+
+## The same with a dozen tanks and soldiers parked all over the base.
+func test_crowded() -> String:
+	var w := world(3, 0.0)
+	var side := w.sides[0]
+	w.time = 0.1
+	var ai := Opponent.new()
+	ai.setup(w, side, "normal")
+	side.income = 1.0
+	for kind in ["power", "refinery", "works"]:
+		w.add_building(kind, side, ai._find_place(kind))
+	for i in 14:
+		var near := side_building(w, side, ["refinery", "works", "yard"][i % 3])
+		var kind: String = ["tank", "rifleman", "buggy"][i % 3]
+		var at := w.free_cell(kind, near.door + Vector2i(i % 4 - 1, i % 3), null, [], 14, true)
+		w.add_unit(kind, side, at)
+	w.add_unit("harvester", side, w.free_cell("harvester", Vector2i(20, 30)))
+	var t := 0.0
+	while t < 240.0:
+		w.step(DT)
+		t += DT
+		if int(t * 30) % 6 == 0:
+			var o := overlap(w)
+			if o != "":
+				return o
+	print("     two harvesters brought %d credits in 4 minutes" % side.stats.mined)
+	return "pass" if side.stats.mined >= 2800 else "only %d credits" % side.stats.mined
+
+
+func side_building(w: World, side: Side, kind: String) -> Building:
+	for b in w.buildings:
+		if b.side == side and b.kind == kind:
+			return b
+	return null
+
+
+func test_production() -> String:
+	var w := world(1, 9000.0)
+	var side := w.sides[0]
+	for kind in ["refinery", "power"]:
+		if w.start(side, kind) != (kind == "power"):
+			return "%s ignores what it needs" % kind
+	var ai := Opponent.new()
+	ai.setup(w, side, "normal")
+	side.speed = 1.0
+	for i in int(200 / DT):
+		w.step(DT)
+		ai.step(DT)
+		if i % 6 == 0:
+			var o := overlap(w)
+			if o != "":
+				return o
+	var kinds := {}
+	for u in w.units:
+		if u.side == side:
+			kinds[u.kind] = kinds.get(u.kind, 0) + 1
+	print("     after 200 s: ", kinds)
+	return "pass" if kinds.get("tank", 0) + kinds.get("buggy", 0) + kinds.get("launcher", 0) > 3 else "no vehicles"
+
+
+## Two computer players fight each other for up to 20 minutes.
+func test_battle() -> String:
+	var w := world(4, 2000.0)
+	var a := Opponent.new()
+	var b := Opponent.new()
+	a.setup(w, w.sides[0], "easy")
+	b.setup(w, w.sides[1], "hard")
+	var most := 0
+	for i in int(1200 / DT):
+		w.step(DT)
+		a.step(DT)
+		b.step(DT)
+		most = maxi(most, w.units.size())
+		if i % 15 == 0:
+			var o := overlap(w)
+			if o != "":
+				return "%s after %.0f s" % [o, w.time]
+		if w.over:
+			break
+	print("     %.0f s, up to %d units, lost %d and %d, winner %s" % [w.time, most, w.sides[0].stats.lost, w.sides[1].stats.lost, "yes" if w.over else "none"])
+	return "pass" if w.over else "nobody won"

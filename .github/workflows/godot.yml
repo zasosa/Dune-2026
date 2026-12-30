@@ -1,0 +1,117 @@
+name: Sunrift
+on:
+  push:
+    branches: ['godot-**']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: sunrift-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  GODOT: https://github.com/godotengine/godot/releases/download/4.8-stable
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: echo "version=$(cat packaging/VERSION)" >> "$GITHUB_OUTPUT"
+      - name: Get Godot
+        run: |
+          curl -sSfLO "$GODOT/Godot_v4.8-stable_linux.x86_64.zip" & curl -sSfLO "$GODOT/Godot_v4.8-stable_export_templates.tpz" & curl -sSfL -o sums.txt "$GODOT/SHA512-SUMS.txt" & wait
+          grep -E 'Godot_v4.8-stable_(linux.x86_64.zip|export_templates.tpz)$' sums.txt | sha512sum -c
+          unzip -q Godot_v4.8-stable_linux.x86_64.zip && sudo mv Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot
+          mkdir -p ~/.local/share/godot/export_templates && unzip -q Godot_v4.8-stable_export_templates.tpz && mv templates ~/.local/share/godot/export_templates/4.8.stable
+      - name: Import the pictures
+        run: godot --headless --path game --import > /dev/null 2>&1; godot --headless --path game --import
+      - name: Tests
+        run: |
+          godot --headless --path game -s res://tests/run.gd 2>&1 | tee tests.txt
+          ! grep -E 'SCRIPT ERROR|FAIL' tests.txt && [ "$(grep -c '^ok' tests.txt)" = 7 ]
+      - name: Export
+        run: |
+          mkdir -p out/linux/Sunrift out/windows out/mac
+          godot --headless --path game --export-release Linux "$PWD/out/linux/Sunrift/Sunrift.x86_64"
+          godot --headless --path game --export-release Windows "$PWD/out/windows/Sunrift.exe"
+          godot --headless --path game --export-release macOS "$PWD/out/mac/Sunrift.zip"
+          for d in out/linux/Sunrift out/windows; do cp packaging/GODOT-*.txt NOTICE.md game/fonts/OFL.txt $d/; done
+          tar czf "out/Sunrift-$(cat packaging/VERSION)-linux.tar.gz" -C out/linux Sunrift
+      - name: Start the Linux version
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq xvfb libgl1-mesa-dri libglx-mesa0 > /dev/null
+          timeout 120 xvfb-run -a out/linux/Sunrift/Sunrift.x86_64 --audio-driver Dummy -- --smoke | tee run.txt; grep -q 'SMOKE OK' run.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: windows-files, path: out/windows, retention-days: 3 }
+      - uses: actions/upload-artifact@v4
+        with: { name: mac-files, path: out/mac, retention-days: 3 }
+      - uses: actions/upload-artifact@v4
+        with: { name: installer-linux, path: out/*.tar.gz }
+  windows:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: windows-files, path: package }
+      - name: Installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = "$env:RUNNER_TEMP\inno.exe"
+          Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-7_1_0/innosetup-7.1.0-x64.exe' -OutFile $exe
+          if ((Get-FileHash $exe).Hash -ne '0362a383ed217d4c4239b5933866dd96d3eb2102737da92f80f6057a4b40df2f') { throw 'Inno Setup checksum' }
+          Start-Process $exe -Wait -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$env:RUNNER_TEMP\inno`""
+          & "$env:RUNNER_TEMP\inno\ISCC.exe" "/DVersion=${{ needs.build.outputs.version }}" "/DPackage=$pwd\package" "/DOutput=$pwd\out" packaging\sunrift.iss
+          if ($LASTEXITCODE) { throw 'Inno Setup failed' }
+      - name: Install it and check that it starts
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $s = (Get-ChildItem out\*.exe).FullName
+          $r = Start-Process $s -Wait -PassThru -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/CURRENTUSER',"/DIR=`"$env:RUNNER_TEMP\Sunrift`""
+          if ($r.ExitCode) { throw "setup exit code $($r.ExitCode)" }
+          # the runner has no graphics card, so this checks the installed files and rules without drawing
+          $g = Start-Process "$env:RUNNER_TEMP\Sunrift\Sunrift.exe" -PassThru -ArgumentList '--headless','--log-file',"$env:RUNNER_TEMP\run.txt",'--','--smoke'
+          if (-not $g.WaitForExit(120000)) { Stop-Process $g; throw 'did not finish' }
+          Get-Content "$env:RUNNER_TEMP\run.txt"
+          if (-not (Select-String -Quiet 'SMOKE OK' "$env:RUNNER_TEMP\run.txt")) { throw 'the battle did not start' }
+      - uses: actions/upload-artifact@v4
+        with: { name: installer-windows, path: out/*.exe }
+  mac:
+    needs: build
+    runs-on: macos-15
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: mac-files, path: got }
+      - name: Disk image
+        run: |
+          mkdir -p disk out && ditto -xk got/Sunrift.zip disk
+          codesign --verify --deep --strict disk/Sunrift.app
+          ln -s /Applications disk/Applications
+          hdiutil create -quiet -volname Sunrift -srcfolder disk -format UDZO -ov "out/Sunrift-${{ needs.build.outputs.version }}-mac.dmg"
+      - name: Install it and check that it starts
+        run: |
+          hdiutil attach -quiet -mountpoint /tmp/disk out/*.dmg && cp -R /tmp/disk/Sunrift.app /Applications/ && hdiutil detach -quiet /tmp/disk
+          for how in "" "--headless"; do
+            /Applications/Sunrift.app/Contents/MacOS/Sunrift $how --audio-driver Dummy -- --smoke > run.txt 2>&1 & pid=$!
+            for i in $(seq 90); do kill -0 $pid 2>/dev/null || break; sleep 1; done
+            kill $pid 2>/dev/null || true; cat run.txt
+            grep -q 'SMOKE OK' run.txt && echo "started ${how:-with a window}" && exit 0
+          done
+          exit 1
+      - uses: actions/upload-artifact@v4
+        with: { name: installer-mac, path: out/*.dmg }
+  release:
+    if: contains(github.event.head_commit.message, '[release]')
+    needs: [build, windows, mac]
+    runs-on: ubuntu-24.04
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: 'installer-*', path: got, merge-multiple: true }
+      - run: gh release create "v${{ needs.build.outputs.version }}" got/* --prerelease --target "$GITHUB_SHA" --title "Sunrift ${{ needs.build.outputs.version }}" --notes-file packaging/release-notes.md
+        env: { GH_TOKEN: '${{ github.token }}' }

@@ -1,0 +1,54 @@
+class_name Unit
+extends RefCounted
+
+enum Order { IDLE, MOVE, ATTACK, HUNT, HARVEST }
+
+var id := 0
+var kind := ""
+var side: Side
+var def: Dictionary
+var pos := Vector2.ZERO              ## where it stands, in tiles
+var cell := Vector2i.ZERO
+var next := Vector2i.ZERO            ## tile it is driving to; same as cell when standing
+var claim := Rect2()                 ## screen area nobody else may enter
+var path: Array[Vector2i] = []
+var goal := Vector2i.ZERO
+var order := Order.IDLE
+var hp := 0.0
+var alive := true
+var facing := PI / 4.0               ## ground angle of the hull
+var aim := PI / 4.0                  ## ground angle of the gun
+var walked := 0.0
+var reload := 0.0
+var fired := 9.0                     ## seconds since the last shot
+var target: RefCounted
+var hunt_goal := Vector2i.ZERO
+var stuck := 0.0
+var patience := 0.4
+var tries := 0
+var fuss := 0                        ## how often it was held up since the last order
+var think := 0.0
+# harvester
+var cargo := 0.0
+var job := "seek"
+var refinery: Building
+
+
+func max_hp() -> float:
+	return def.hp
+
+
+func moving() -> bool:
+	return next != cell
+
+
+func parked() -> bool:
+	return next == cell and path.is_empty()
+
+
+func middle() -> Vector2:
+	return pos
+
+
+func distance_to(p: Vector2) -> float:
+	return pos.distance_to(p)

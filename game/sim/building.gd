@@ -1,0 +1,38 @@
+class_name Building
+extends RefCounted
+
+var id := 0
+var kind := ""
+var side: Side
+var def: Dictionary
+var cell := Vector2i.ZERO            ## top corner tile
+var hp := 0.0
+var alive := true
+var age := 0.0
+var repairing := false
+var reload := 0.0
+var target: RefCounted
+var door := Vector2i(-1, -1)         ## tile in front of the door where units appear or harvesters unload
+var rally := Vector2i(-1, -1)
+var visitor: Unit                    ## harvester that owns the door right now
+var line: Array[Unit] = []           ## harvesters waiting for the door
+var strips: Array[Rect2] = []        ## outline on the screen
+var bounds := Rect2()
+var blocked := {}                    ## unit kind -> tiles this building closes
+
+
+func max_hp() -> float:
+	return def.hp
+
+
+func rect() -> Rect2i:
+	return Rect2i(cell, def.foot)
+
+
+func middle() -> Vector2:
+	return Vector2(cell) + Vector2(def.foot) / 2.0
+
+
+func distance_to(p: Vector2) -> float:
+	var r := Rect2(rect())
+	return p.distance_to(p.clamp(r.position, r.end))

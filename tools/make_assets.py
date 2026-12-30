@@ -1,0 +1,181 @@
+"""Turns the source art into the sheets the game loads.
+
+Buildings are cut from the four faction sheets and set on the concrete slab, always inside their footprint.
+Vehicles and soldiers come as frame strips; every sheet gets the box its picture can ever fill, which the
+game uses to keep pictures from covering each other.
+All sizes in catalog.json are screen pixels at zoom 1, where one map tile is 128 x 64.
+"""
+import json, os, sys
+from multiprocessing import Pool
+import numpy as np
+from PIL import Image, ImageDraw
+from scipy.ndimage import gaussian_filter, label
+
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
+SRC, OUT = ROOT + '/art-source', ROOT + '/game/art'
+HOUSES = dict(t='tiraun', k='karvoss', i='ixemar', v='veydran')
+TW, TH, Q = 128, 64, 1.5      # tile size on screen; buildings are stored at 1.5x so they stay sharp when zoomed in
+CELL = 8                      # screen pixels per silhouette cell
+
+# sheet column, row, footprint (down-right, down-left), share of the footprint width the art fills
+BUILDINGS = dict(yard=(0, 0, 3, 3, .86), refinery=(1, 0, 3, 3, .86), works=(2, 0, 3, 3, .84), power=(3, 0, 2, 2, .80),
+                 radar=(1, 1, 2, 2, .74), rocket_post=(2, 1, 1, 1, .84), barracks=(3, 1, 2, 2, .90))
+# source strip, turret strip present, drawing scale, ground point below the canvas centre (source px)
+VEHICLES = dict(tank=('tank', True, .68, 20), launcher=('salvo', True, .72, 28), buggy=('raid', False, .68, 16), harvester=('haul', False, .62, 20))
+SOLDIERS = dict(rifleman=('troop', 1.0, 18), rocketeer=('lance', 1.0, 18))
+UNIT_CELL = dict(tank=(0, 2), buggy=(1, 2), harvester=(2, 2), rifleman=(3, 2), launcher=(0, 3))
+BACK = dict(t=(46, 82, 82), k=(92, 40, 32), i=(76, 58, 104), v=(52, 78, 50))
+
+
+def sheet(h): return Image.open(f'{SRC}/sheets/{HOUSES[h]}.png').convert('RGBA')
+
+
+def lift(h, cx, cy):
+    a = np.asarray(sheet(h).crop((cx * 512, cy * 512, cx * 512 + 512, cy * 512 + 512))).copy()
+    a[a[..., 3] < 110] = 0                       # soft halo and thin smoke
+    lb, k = label(a[..., 3] > 0)
+    for i, n in enumerate(np.bincount(lb.ravel())[1:], 1):
+        if n < 900: a[lb == i] = 0
+    im = Image.fromarray(a, 'RGBA')
+    return im.crop(im.getbbox())
+
+
+def slab(w, d, W, H, ox, oy, dark):
+    """The painted slab on a w x d footprint whose top corner is at ox, oy (stored pixels)."""
+    x, y = (245, 475) if dark else (245, 98)
+    k = 2720 / 1400
+    t = np.asarray(Image.open(f'{SRC}/sheets/slabs.png').convert('RGB').crop([int(v * k) for v in (x + 1, y + 1, x + 107, y + 107)])).astype(float)
+    S = 2
+    yy, xx = np.mgrid[0:H * S, 0:W * S]
+    X, Y = ((xx + .5) / S - ox) / Q, ((yy + .5) / S - oy) / Q
+    u, v = (Y / 32 + X / 64) / 2, (Y / 32 - X / 64) / 2
+    m = .04
+    e = np.minimum(np.minimum(u, w - u), np.minimum(v, d - v)) - m
+    ins = e >= 0
+    c = t[((v % 1) * (t.shape[0] - 1)).astype(int), ((u % 1) * (t.shape[1] - 1)).astype(int)]
+    c[e < .035] = (40, 26, 22)
+    q = np.dstack([c, ins * 255.]).reshape(H, S, W, S, 4)
+    al = q[..., 3:]
+    s = (q[..., :3] * al).sum((1, 3)) / np.maximum(al.sum((1, 3)), 1)
+    return Image.fromarray(np.dstack([s, al.mean((1, 3))[..., 0]]).clip(0, 255).astype(np.uint8), 'RGBA')
+
+
+def building(job):
+    h, n = job
+    cx, cy, w, d, fit = BUILDINGS[n]
+    art = lift(h, cx, cy)
+    k = (w + d) * 64 * fit * Q / art.width
+    art = art.resize((round(art.width * k), round(art.height * k)), Image.LANCZOS)
+    base = (w + d) * TH / 2 * Q                                # height of the footprint diamond
+    drop = base * (1 - (1 - fit) * .5) - 5 * Q                 # where the lowest point of the art stands
+    top = max(0, art.height - drop) + 4 * Q
+    W, H = round((w + d) * 64 * Q), round(top + base)
+    ox, oy = W / 2, top
+    im = slab(w, d, W, H, ox, oy, h == 'k')
+    px, py = round(ox - art.width / 2), round(oy + drop - art.height)
+    al = np.zeros((H, W)); a = np.asarray(art)[..., 3]
+    al[py:py + a.shape[0], px:px + a.shape[1]] = a[:H - py]
+    low = np.mgrid[0:H, 0:W][0] > oy + base * .30
+    sh = np.zeros((H, W))
+    for i in range(1, int(26 * Q)): sh = np.maximum(sh, np.roll(np.roll((al > 0) * low, i, 1), -(i // 3), 0))
+    sh = gaussian_filter(sh, 2.) * (np.asarray(im)[..., 3] > 0) * 115
+    im.alpha_composite(Image.fromarray(np.dstack([np.full((H, W), v) for v in (20, 10, 10)] + [sh]).astype(np.uint8), 'RGBA'))
+    im.alpha_composite(art, (px, py))
+    im.save(f'{OUT}/buildings/{h}_{n}.png')
+    icon(art, h, n)
+    c = round(CELL * Q)
+    gh, gw = -(-H // c), -(-W // c)
+    pad = np.zeros((gh * c, gw * c)); pad[:H, :W] = al > 60
+    grid = pad.reshape(gh, c, gw, c).max((1, 3)) > 0
+    return f'{h}_{n}', dict(origin=[-ox / Q, -oy / Q], scale=1 / Q, foot=[w, d], cell=CELL, mask=[''.join('#' if v else '.' for v in r) for r in grid])
+
+
+def icon(art, h, n):
+    W, H = 264, 176
+    art = art.crop(art.getbbox())
+    k = min((W - 20) / art.width, (H - 14) / art.height)
+    art = art.resize((max(1, round(art.width * k)), max(1, round(art.height * k))), Image.LANCZOS)
+    yy, xx = np.mgrid[0:H, 0:W] / H
+    g = np.clip(1.1 - np.hypot(xx - .75, yy - .55), 0, 1)[..., None]
+    bg = np.array(BACK[h]) * (.45 + .95 * g)
+    c = Image.fromarray(np.dstack([bg.clip(0, 255), np.full((H, W), 255)]).astype(np.uint8), 'RGBA')
+    c.alpha_composite(art, ((W - art.width) // 2, (H - art.height) // 2))
+    c.convert('RGB').save(f'{OUT}/icons/{h}_{n}.png')
+
+
+def with_launcher(im):
+    """The sheet's soldier with a rocket tube across the shoulder."""
+    W, H = im.width + 200, im.height + 40
+    c = Image.new('RGBA', (W, H)); t = Image.new('RGBA', (440 * 3, 90 * 3)); d = ImageDraw.Draw(t)
+    ink, steel, lit, tip = (26, 18, 18, 255), (112, 116, 120, 255), (176, 180, 182, 255), (206, 74, 40, 255)
+    P = lambda *v: [(x * 3, y * 3) for x, y in v]
+    d.polygon(P((60, 8), (60, 82), (0, 45)), fill=ink); d.polygon(P((58, 18), (58, 72), (12, 45)), fill=tip)
+    d.rectangle(P((56, 12), (400, 78)), fill=ink); d.rectangle(P((62, 18), (394, 72)), fill=steel); d.rectangle(P((62, 24), (394, 36)), fill=lit)
+    for x in (120, 300): d.rectangle(P((x, 10), (x + 26, 80)), fill=ink); d.rectangle(P((x + 5, 16), (x + 21, 74)), fill=(70, 66, 64, 255))
+    d.polygon(P((394, 14), (438, 2), (438, 88), (394, 76)), fill=ink); d.polygon(P((398, 22), (430, 12), (430, 78), (398, 68)), fill=(84, 78, 74, 255))
+    t = t.resize((330, 68), Image.LANCZOS).rotate(-24, expand=True, resample=Image.BICUBIC)
+    c.alpha_composite(im, (100, 40)); c.alpha_composite(t, (W // 2 - t.width // 2, 40 + int(im.height * .20) - t.height // 2 + 14))
+    return c.crop(c.getbbox())
+
+
+def frames(path):
+    im = Image.open(path); o = []
+    for i in range(im.n_frames):
+        im.seek(i); o.append(np.asarray(im.convert('RGBA')))
+    return np.stack(o)
+
+
+def bbox(fr):
+    a = fr[..., 3].max(0) > 0
+    ys, xs = np.nonzero(a.any(1))[0], np.nonzero(a.any(0))[0]
+    return xs[0], ys[0], xs[-1] + 1, ys[-1] + 1
+
+
+def pack(fr, box, cols, path):
+    x0, y0, x1, y1 = box; w, h = x1 - x0 + 2, y1 - y0 + 2      # one clear pixel around each frame
+    rows = -(-len(fr) // cols); s = np.zeros((rows * h, cols * w, 4), np.uint8)
+    for i, f in enumerate(fr):
+        r, c = divmod(i, cols); s[r * h + 1:r * h + h - 1, c * w + 1:c * w + w - 1] = f[y0:y1, x0:x1]
+    Image.fromarray(s, 'RGBA').save(path)
+    return dict(size=[int(w), int(h)], corner=[int(x0) - 1, int(y0) - 1], cols=cols)
+
+
+def unit(job):
+    h, n = job
+    veh = n in VEHICLES
+    src, turret, scale, down = VEHICLES[n] if veh else (SOLDIERS[n][0], False, *SOLDIERS[n][1:])
+    fr = frames(f'{SRC}/sprites/{h}{src}.png'); half = len(fr) // 2
+    H, W = fr.shape[1:3]; gx, gy = W / 2, H / 2 + down
+    parts = dict(body=fr[:32], turret=fr[32:64], body_shadow=fr[64:96], turret_shadow=fr[96:128]) if turret else dict(body=fr[:half], body_shadow=fr[half:])
+    d = dict(scale=scale, sheets={})
+    for k, f in parts.items():
+        m = pack(f, bbox(f), 8 if veh else 13, f'{OUT}/units/{h}_{n}_{k}.png')
+        m['offset'] = [m['corner'][0] - gx, m['corner'][1] - gy]; del m['corner']; d['sheets'][k] = m
+    solid = fr[:64] if turret else (fr[:half] if veh else fr[:72])   # a falling soldier may lie wider
+    x0, y0, x1, y1 = bbox(solid)
+    hw = max(gx - x0, x1 - gx) * scale
+    d['box'] = [round(-hw, 1), round((y0 - gy) * scale, 1), round(2 * hw, 1), round((y1 - y0) * scale, 1)]
+    if n in UNIT_CELL: icon(lift(h, *UNIT_CELL[n]), h, n)
+    else: icon(with_launcher(lift(h, 3, 2)), h, n)
+    return f'{h}_{n}', d
+
+
+def main():
+    for d in ('buildings', 'units', 'icons', 'effects'): os.makedirs(f'{OUT}/{d}', exist_ok=True)
+    with Pool(4) as p:
+        b = p.map_async(building, [(h, n) for h in HOUSES for n in BUILDINGS]); u = p.map_async(unit, [(h, n) for h in HOUSES for n in [*VEHICLES, *SOLDIERS]])
+        cat = dict(buildings=dict(b.get()), units=dict(u.get()), effects={}, spires={})
+    for n in 'booml booms puff dust smoke flash shell rocket ember1 ember2 ember3 ember4'.split():
+        fr = frames(f'{SRC}/sprites/{n}.png')
+        if n.startswith('ember'): fr = fr[:12]
+        H, W = fr.shape[1:3]; m = pack(fr, (0, 0, W, H), 8, f'{OUT}/effects/{n}.png'); del m['corner']; m['frames'] = len(fr); cat['effects'][n] = m
+    for i in (1, 2, 3):
+        fr = frames(f'{SRC}/sprites/spire0{i}.png')[0]; Image.fromarray(fr, 'RGBA').save(f'{OUT}/effects/spire{i}.png')
+        x0, y0, x1, y1 = bbox(fr[None]); cat['spires'][str(i)] = dict(box=[int(v) for v in (x0, y0, x1, y1)], size=[fr.shape[1], fr.shape[0]])
+    json.dump(cat, open(ROOT + '/game/data/art.json', 'w'), indent=0)
+    for k in ('t', 'k'):
+        for n, d in cat['units'].items():
+            if n[0] == k: print(n, d['box'])
+
+
+if __name__ == '__main__': main()

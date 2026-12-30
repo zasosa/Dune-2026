@@ -1,0 +1,49 @@
+class_name Catalog
+## Every building, unit and house in one place. Menus read names and prices only from here.
+## Prices, power and hit points follow Dune II (see README); names and art are Sunrift's own.
+
+const HOUSES := {
+	"t": {name = "Tiraun", color = Color("3fb9b4"), motto = "Stone, wind and patience", text = "Cliff dwellers of the high desert. Their halls are cut from sandstone and shaded with teal cloth."},
+	"k": {name = "Karvoss", color = Color("e0503a"), motto = "Iron answers everything", text = "Foundry lords in black iron. Their furnaces burn day and night, and so do their neighbours."},
+	"i": {name = "Ixemar", color = Color("a578e8"), motto = "Order, gilded", text = "Scholars and engineers under ivory domes. They came to measure the desert and stayed to own it."},
+	"v": {name = "Veydran", color = Color("7fd44a"), motto = "Everything has a price", text = "Traders in grey steel and green light. They sell to every side and keep the best for themselves."},
+}
+
+## foot = footprint in tiles (down-right, down-left). power: above 0 is made, below 0 is used.
+const BUILDINGS := {
+	"yard": {name = "Construction Yard", text = "Puts up all other buildings.", cost = 0, time = 0.0, hp = 1200, power = 0, foot = Vector2i(3, 3), needs = []},
+	"power": {name = "Power Plant", text = "Makes 100 power. Without power, work slows down and radar and rocket posts stop.", cost = 300, time = 9.0, hp = 500, power = 100, foot = Vector2i(2, 2), needs = ["yard"]},
+	"refinery": {name = "Ember Refinery", text = "Turns ember into credits. Comes with one harvester.", cost = 400, time = 14.0, hp = 1100, power = -30, foot = Vector2i(3, 3), needs = ["power"]},
+	"barracks": {name = "Barracks", text = "Trains riflemen and rocket troopers.", cost = 300, time = 11.0, hp = 700, power = -10, foot = Vector2i(2, 2), needs = ["power"]},
+	"works": {name = "Vehicle Works", text = "Builds buggies, tanks, launchers and harvesters.", cost = 600, time = 16.0, hp = 900, power = -20, foot = Vector2i(3, 3), needs = ["refinery"]},
+	"radar": {name = "Radar Post", text = "Shows the battle map while there is enough power.", cost = 400, time = 13.0, hp = 700, power = -30, foot = Vector2i(2, 2), needs = ["refinery"]},
+	"rocket_post": {name = "Rocket Post", text = "Fires rockets at enemies in range. Needs power.", cost = 250, time = 10.0, hp = 500, power = -25, foot = Vector2i(1, 1), needs = ["radar"], damage = 34, reload = 2.6, reach = 7.5, shot = "rocket"},
+}
+
+const UNITS := {
+	"rifleman": {name = "Rifleman", text = "Cheap soldier. Good against other soldiers.", cost = 60, time = 4.0, hp = 60, speed = 1.35, turn = 14.0, damage = 7, reload = 0.9, reach = 3.2, sight = 6.0, shot = "bullet", from = "barracks", needs = ["barracks"], foot = true, turret = false},
+	"rocketeer": {name = "Rocket Trooper", text = "Slow soldier with a rocket tube. Good against vehicles.", cost = 100, time = 6.0, hp = 70, speed = 1.15, turn = 14.0, damage = 22, reload = 2.6, reach = 4.6, sight = 6.5, shot = "rocket", from = "barracks", needs = ["barracks"], foot = true, turret = false},
+	"buggy": {name = "Raid Buggy", text = "Fast and light. Good for scouting and hunting soldiers.", cost = 150, time = 7.0, hp = 150, speed = 3.5, turn = 6.0, damage = 9, reload = 0.55, reach = 3.6, sight = 7.0, shot = "bullet", from = "works", needs = ["works"], foot = false, turret = false},
+	"tank": {name = "Battle Tank", text = "The backbone of an army. Turns its gun while driving.", cost = 300, time = 11.0, hp = 320, speed = 2.0, turn = 3.6, damage = 32, reload = 1.9, reach = 4.6, sight = 6.5, shot = "shell", from = "works", needs = ["works"], foot = false, turret = true},
+	"launcher": {name = "Rocket Launcher", text = "Long range against buildings. Weak up close.", cost = 450, time = 14.0, hp = 160, speed = 1.8, turn = 3.2, damage = 60, reload = 4.2, reach = 8.5, sight = 8.5, shot = "rocket", from = "works", needs = ["works", "radar"], foot = false, turret = true},
+	"harvester": {name = "Harvester", text = "Gathers ember on its own. A full load is worth 700 credits.", cost = 300, time = 13.0, hp = 500, speed = 2.1, turn = 2.8, damage = 0, reload = 0.0, reach = 0.0, sight = 0.0, shot = "", from = "works", needs = ["works", "refinery"], foot = false, turret = false},
+}
+
+const BUILD_MENU := ["power", "refinery", "barracks", "works", "radar", "rocket_post"]
+const UNIT_MENU := ["rifleman", "rocketeer", "buggy", "tank", "launcher", "harvester"]
+
+## How much of the damage arrives: soldiers, vehicles, buildings.
+const EFFECT := {"bullet": [1.0, 0.5, 0.25], "shell": [0.45, 1.0, 0.9], "rocket": [0.5, 1.1, 1.0]}
+
+const FULL_LOAD := 100.0
+const CREDITS_PER_EMBER := 7
+const FILL_PER_SECOND := 5.0
+const UNLOAD_PER_SECOND := 16.0
+
+
+static func info(kind: String) -> Dictionary:
+	return BUILDINGS[kind] if BUILDINGS.has(kind) else UNITS[kind]
+
+
+static func title(kind: String) -> String:
+	return info(kind).name
