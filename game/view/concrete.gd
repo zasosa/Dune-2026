@@ -24,10 +24,11 @@ func _draw() -> void:
 		var t := tile(world.concrete[c].house, c)
 		draw_texture_rect(t, Rect2(Iso.center_on_screen(c) - t.get_size() / 4.0, t.get_size() / 2.0), false)
 	for b in world.buildings:
+		if not Catalog.paves(b.side.house):
+			var t := Art.texture("sand/patch_%dx%d" % [b.def.foot.x, b.def.foot.y])
+			draw_texture_rect(t, Rect2(Iso.to_screen(b.middle()) - t.get_size() / 4.0, t.get_size() / 2.0), false)
+	for b in world.buildings:                # shadows fall on slabs and sand alike
 		var art := Art.building(b.side.house, b.kind)
 		if art.get("shadow", false):
 			var s := Art.texture("shadows/%s_%s" % [b.side.house, b.kind])
 			draw_texture_rect(s, Rect2(Iso.to_screen(Vector2(b.cell)) + Vector2(art.origin[0], art.origin[1]), s.get_size() * art.scale), false)
-		if not Catalog.paves(b.side.house):
-			var t := Art.texture("sand/patch_%dx%d" % [b.def.foot.x, b.def.foot.y])
-			draw_texture_rect(t, Rect2(Iso.to_screen(b.middle()) - t.get_size() / 4.0, t.get_size() / 2.0), false)

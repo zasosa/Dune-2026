@@ -1,0 +1,208 @@
+{
+ "scale": "double size, draw at 0.5",
+ "anchor_is": "middle of the whole footprint",
+ "doors": "down-left",
+ "shadow": "white = shadow, strength about 0.5",
+ "buildings": {
+  "yard": {
+   "frame": [
+    1248,
+    984
+   ],
+   "anchor": [
+    404.0,
+    776.0
+   ],
+   "footprint": [
+    3,
+    3
+   ],
+   "stands_on": [
+    3,
+    3
+   ],
+   "exit_rows": 0,
+   "opaque": [
+    29,
+    158,
+    788,
+    876
+   ]
+  },
+  "refinery": {
+   "frame": [
+    1160,
+    844
+   ],
+   "anchor": [
+    404.0,
+    636.0
+   ],
+   "footprint": [
+    3,
+    3
+   ],
+   "stands_on": [
+    3,
+    2
+   ],
+   "exit_rows": 1,
+   "opaque": [
+    157,
+    93,
+    782,
+    669
+   ]
+  },
+  "works": {
+   "frame": [
+    1152,
+    828
+   ],
+   "anchor": [
+    404.0,
+    620.0
+   ],
+   "footprint": [
+    3,
+    3
+   ],
+   "stands_on": [
+    3,
+    2
+   ],
+   "exit_rows": 1,
+   "opaque": [
+    156,
+    146,
+    782,
+    704
+   ]
+  },
+  "powerplant": {
+   "frame": [
+    736,
+    508
+   ],
+   "anchor": [
+    276.0,
+    364.0
+   ],
+   "footprint": [
+    2,
+    2
+   ],
+   "stands_on": [
+    2,
+    2
+   ],
+   "exit_rows": 0,
+   "opaque": [
+    81,
+    136,
+    471,
+    440
+   ]
+  },
+  "gunpost": {
+   "frame": [
+    492,
+    464
+   ],
+   "anchor": [
+    148.0,
+    384.0
+   ],
+   "footprint": [
+    1,
+    1
+   ],
+   "stands_on": [
+    1,
+    1
+   ],
+   "exit_rows": 0,
+   "opaque": [
+    29,
+    113,
+    247,
+    434
+   ]
+  },
+  "outpost": {
+   "frame": [
+    872,
+    728
+   ],
+   "anchor": [
+    276.0,
+    584.0
+   ],
+   "footprint": [
+    2,
+    2
+   ],
+   "stands_on": [
+    2,
+    2
+   ],
+   "exit_rows": 0,
+   "opaque": [
+    123,
+    177,
+    428,
+    701
+   ]
+  },
+  "rocketpost": {
+   "frame": [
+    492,
+    464
+   ],
+   "anchor": [
+    148.0,
+    384.0
+   ],
+   "footprint": [
+    1,
+    1
+   ],
+   "stands_on": [
+    1,
+    1
+   ],
+   "exit_rows": 0,
+   "opaque": [
+    42,
+    112,
+    255,
+    433
+   ]
+  },
+  "barracks": {
+   "frame": [
+    844,
+    680
+   ],
+   "anchor": [
+    276.0,
+    536.0
+   ],
+   "footprint": [
+    2,
+    2
+   ],
+   "stands_on": [
+    2,
+    2
+   ],
+   "exit_rows": 0,
+   "opaque": [
+    26,
+    154,
+    527,
+    628
+   ]
+  }
+ }
+}

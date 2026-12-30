@@ -5,6 +5,7 @@ var unit: Unit
 var art: Dictionary
 var look := {}                        ## sheet name -> texture, size, offset, columns
 var shake := 0.0
+var hull := 0.0                       ## where the hull points; without a turret it turns to aim
 
 
 func setup(u: Unit) -> void:
@@ -13,11 +14,16 @@ func setup(u: Unit) -> void:
 	for part: String in art.sheets:
 		var s: Dictionary = art.sheets[part]
 		look[part] = [Art.texture("units/%s_%s_%s" % [u.side.house, u.kind, part]), Vector2(s.size[0], s.size[1]), Vector2(s.offset[0], s.offset[1]), int(s.cols)]
+	hull = u.facing
 	position = Iso.to_screen(u.pos)
 
 
 func _process(dt: float) -> void:
 	position = Iso.to_screen(unit.pos)
+	if look.has("turret") or unit.def.foot:
+		hull = unit.facing
+	else:
+		hull = rotate_toward(hull, unit.aim if unit.parked() and unit.def.damage > 0 else unit.facing, dt * 7.0)
 	shake = maxf(0.0, shake - dt * 5.0)
 	queue_redraw()
 
@@ -51,7 +57,7 @@ func _soldier_frame() -> int:
 func _gun_place() -> Vector2:
 	if not art.has("turret_offset"):
 		return Vector2.ZERO
-	var o: Array = art.turret_offset[frame_of(unit.facing, 32)]
+	var o: Array = art.turret_offset[frame_of(hull, 32)]
 	return Vector2(o[0], o[1])
 
 
@@ -59,7 +65,7 @@ func _gun_place() -> Vector2:
 func muzzle() -> Vector2:
 	if not art.has("muzzle"):
 		return Vector2.INF
-	var tips: Array = art.muzzle[frame_of(unit.facing, 8) if unit.def.foot else frame_of(unit.aim, 32)]
+	var tips: Array = art.muzzle[frame_of(unit.facing, 8) if unit.def.foot else frame_of(unit.aim if look.has("turret") else hull, 32)]
 	var tip: Array = tips.pick_random()
 	return (Vector2(tip[0], tip[1]) + _gun_place()) * art.scale
 
@@ -70,7 +76,7 @@ func draw_shadow(on: CanvasItem) -> void:
 	if unit.def.foot:
 		_part(on, "body_shadow", _soldier_frame())
 		return
-	_part(on, "body_shadow", frame_of(unit.facing, 32))
+	_part(on, "body_shadow", frame_of(hull, 32))
 	if look.has("turret_shadow"):
 		_part(on, "turret_shadow", frame_of(unit.aim, 32), _gun_place())
 
@@ -79,7 +85,7 @@ func _draw() -> void:
 	if unit.def.foot:
 		_part(self, "body", _soldier_frame())
 		return
-	_part(self, "body", frame_of(unit.facing, 32))
+	_part(self, "body", frame_of(hull, 32))
 	if look.has("turret"):
 		var kick := Vector2.ZERO
 		if unit.fired < 0.16:

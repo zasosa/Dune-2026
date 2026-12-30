@@ -192,23 +192,23 @@ func _on_unit_gone(u: Unit) -> void:
 	unit_views.erase(u)
 	var at := Iso.to_screen(u.pos)
 	if u.def.foot:
-		var body: Array = v.look["body"]
-		var f := Fx.new()
-		f.texture = body[0]
-		f.size = body[1]
-		f.offset = body[2]
-		f.cols = body[3]
-		if v.art.has("clockwise"):           # no falling frames: the standing one tips over
+		var finished: bool = v.look.has("fall")
+		for part: String in ["fall_shadow", "fall"] if finished else ["body"]:
+			var sheet: Array = v.look[part]
+			var f := Fx.new()
+			f.texture = sheet[0]
+			f.size = sheet[1]
+			f.offset = sheet[2]
+			f.cols = sheet[3]
 			f.zoom = v.art.scale
-			f.from = UnitView.frame_of(u.facing, 8) * 8
-			f.create_tween().tween_property(f, "rotation", 1.45, 0.35).set_ease(Tween.EASE_IN)
-		else:
-			f.from = 72
+			f.from = UnitView.frame_of(u.facing, 8) * 6 if finished else 72
 			f.count = 6
 			f.rate = 12.0
-		f.linger = 5.0
-		f.position = at
-		low.add_child(f)
+			f.linger = 5.0
+			f.position = at
+			if part == "fall_shadow":
+				f.self_modulate.a = 0.5
+			low.add_child(f)
 		sound.play("infdie", _far(u.pos))
 	else:
 		high.add_child(Fx.make("booml", at - Vector2(0, 26), 0.8))

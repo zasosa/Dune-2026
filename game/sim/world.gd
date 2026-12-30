@@ -949,18 +949,28 @@ func find_ember(u: Unit, near: Vector2i) -> Vector2i:
 	for o in units:
 		if o != u and o.kind == "harvester" and o.job in ["go", "fill"]:
 			others.append(nav.box_at(o.goal))
+	# spread out over the tiles it can drive on, so the nearest field is the one that is quickest to reach
 	var best := Vector2i(-1, -1)
 	var best_d := INF
-	for c: Vector2i in ember:
-		if ember[c] <= 0.0 or not nav.open(c):
-			continue
-		var d := Vector2(c - near).length() - minf(ember[c], 40.0) * 0.03
-		if d < best_d and not _hits(nav.box_at(c), others):
-			var hit := claims_hit(nav.box_at(c), u)
-			if hit.any(func(o): return o.parked()):
-				continue
-			best = c
-			best_d = d
+	var seen := {near: true}
+	var rim: Array[Vector2i] = [near]
+	var steps := 0
+	while not rim.is_empty() and steps < best_d + 2.0:
+		var after: Array[Vector2i] = []
+		for c in rim:
+			if ember.get(c, 0.0) > 0.0 and nav.open(c):
+				var d := steps + Vector2(c - near).length() * 0.1 - minf(ember[c], 40.0) * 0.03
+				if d < best_d and not _hits(nav.box_at(c), others) and not claims_hit(nav.box_at(c), u).any(func(o): return o.parked()):
+					best = c
+					best_d = d
+			for x in [-1, 0, 1]:
+				for y in [-1, 0, 1]:
+					var n := c + Vector2i(x, y)
+					if not seen.has(n) and nav.open(n) and (x == 0 or y == 0 or (nav.open(c + Vector2i(x, 0)) and nav.open(c + Vector2i(0, y)))):
+						seen[n] = true
+						after.append(n)
+		rim = after
+		steps += 1
 	return best
 
 
