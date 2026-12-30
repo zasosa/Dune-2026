@@ -1,9 +1,10 @@
 """Paints the ground of the map as one picture and writes the rules the game reads from it.
 
 The whole ground is painted at once, so there are no repeating tiles and no seams. Grid x runs down-right on
-the screen and grid y down-left. Usage: python3 tools/paint_map.py
+the screen and grid y down-left. Usage: python3 tools/paint_map.py NAME [--rules]
+The land of each map is in tools/maps.py; --rules writes only the rules, without the pictures.
 """
-import json, os
+import json, os, sys
 from multiprocessing import Pool
 import numpy as np
 from PIL import Image
@@ -11,26 +12,31 @@ from scipy.ndimage import gaussian_filter, map_coordinates, distance_transform_e
 from scipy.spatial import cKDTree
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
-NAME, TITLE = 'twin_plateaus', 'Twin Plateaus'
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from maps import MAPS
+NAME = sys.argv[1] if len(sys.argv) > 1 else 'twin_plateaus'
+M = MAPS[NAME]; TITLE = M['title']
 OUT = f'{ROOT}/game/art/ground/{NAME}'
-SIZE = 56                      # tiles along each side
+SIZE = M['size']                 # tiles along each side
 P, RES = 16, 80; N = P * RES   # the brushwork pattern spans 16 tiles
 F = P / 8
 FIELD, PAD = 20, 4             # resolution and margin of the shape field
 CLIFF = .80
 CHUNK = 1024
+WILD = 3.2 if M.get('mirror') else 7.5       # how far the edge of a large plateau wanders
 MARGIN = 512                   # dark border around the picture, so the view never runs off it
 CHUNKS = (-(-(SIZE * 128 + 2 * MARGIN) // CHUNK), -(-(SIZE * 64 + 2 * MARGIN) // CHUNK))
 
-# x, y, radius x, radius y: rock plateaus. The map mirrors along its diagonal, so both sides get the same land.
-ROCKS = [(13.5, 42, 12.4, 11.8), (7, 48, 5.5, 5.5), (28.5, 28.5, 3.1, 3.1), (47, 47, 4.4, 4.4), (8.5, 9, 3.6, 3.2)]
-RAMPS = [(25.6, 43, 3.2), (16.5, 53.4, 2.6)]                    # places where the cliff runs out into the sand
-EMBER = [(32.5, 44.5, 3.6), (10.5, 23, 3.6), (36, 36, 2.8), (20, 20, 3.0)]
-SPIRES = [(28, 28, 1), (30, 29, 3), (46, 48, 2), (8, 8, 2), (19, 28, 1), (38, 50, 3), (3, 31, 2)]
-START = [(11, 39), (39, 11)]                                      # top corner tile of each Construction Yard
-mirror = lambda l: l + [(b, a, *r) for a, b, *r in l if a != b]
-ROCKS = mirror([(x, y, a, b) for x, y, a, b in ROCKS]); ROCKS = [(x, y, a, b) if i < 5 else (x, y, b, a) for i, (x, y, a, b) in enumerate(ROCKS)]
-RAMPS, EMBER, SPIRES = mirror(RAMPS), mirror(EMBER), mirror(SPIRES)
+ROCKS, EMBER, SPIRES, START = M['rocks'], M['ember'], M['spires'], M['start']
+
+
+def ramps():
+    """Where a map names none, every large plateau gets a wide way down on each of its two cliff sides."""
+    if 'ramps' in M: return M['ramps']
+    return [r for x, y, a, b in ROCKS if min(a, b) > 9 for r in ((x + a * .98, y + b * .08, 3.4), (x + a * .12, y + b * .98, 3.4))]
+
+
+RAMPS = ramps()
 
 C = lambda *v: np.array(v, float)
 
@@ -96,9 +102,12 @@ def pebbles(c, n, seed, lit, dark):
 def shape():
     """Distance to the rock edge (inside positive), cliff height and how much of a ramp each point is."""
     n = (SIZE + 2 * PAD) * FIELD; y, x = np.mgrid[0:n, 0:n] / FIELD - PAD
-    r = np.random.default_rng(77); w = sum(a * (lambda q: q / q.std())(gaussian_filter(r.normal(size=(n, n)), s * FIELD)) for a, s in ((.24, 3.4), (.13, 1.6), (.045, .6)))
-    w = (w + w.T) / 2
-    f = np.max([1 - np.hypot((x - a) / rx, (y - b) / ry) + w * 3.2 / max(rx, 3.2) for a, b, rx, ry in ROCKS], 0)
+    r = np.random.default_rng(M.get('seed', 77)); w = sum(a * (lambda q: q / q.std())(gaussian_filter(r.normal(size=(n, n)), s * FIELD)) for a, s in ((.24, 3.4), (.13, 1.6), (.045, .6)))
+    if M.get('mirror'): w = (w + w.T) / 2
+    f = np.max([1 - np.hypot((x - a) / rx, (y - b) / ry) + w * (WILD if min(rx, ry) > 9 else 3.2) / max(rx, 3.2) for a, b, rx, ry in ROCKS], 0)
+    for x0, y0, x1, y1, wide in M.get('ridges', []):
+        t = np.clip(((x - x0) * (x1 - x0) + (y - y0) * (y1 - y0)) / ((x1 - x0) ** 2 + (y1 - y0) ** 2), 0, 1)
+        f = np.maximum(f, 1 - np.hypot(x - x0 - t * (x1 - x0) + w * 4, y - y0 - t * (y1 - y0) + w * 4) / wide + w * .8)
     edge = np.minimum(np.minimum(x, SIZE - x), np.minimum(y, SIZE - y))
     m = (f > 0) & (edge > .8)
     d = (distance_transform_edt(m) - distance_transform_edt(~m)) / FIELD; d = gaussian_filter(d, .10 * FIELD)
@@ -120,6 +129,8 @@ def paint(job):
     cx, cy = job; S = 2; n = CHUNK * S
     yy, xx = np.mgrid[0:n, 0:n]; X = ((xx + .5) / S + cx * CHUNK - MARGIN - SIZE * 64) / 64; Y = ((yy + .5) / S + cy * CHUNK - MARGIN) / 32
     u, v = (Y + X) / 2, (Y - X) / 2
+    if np.maximum(np.maximum(-u, u - SIZE), np.maximum(-v, v - SIZE)).min() > 6.6:       # nothing but the dark border
+        im = Image.new('RGB', (CHUNK, CHUNK), (20, 12, 11)); im.save(f'{OUT}/g{cx}_{cy}.webp', quality=93); return cx, cy, im.resize((128, 128))
     d, h, south, ramp = [at(f, u, v) for f in G['shape']]
     A, B, jj, big = tex(G['sand'], u, v), tex(G['rock'], u, v), tex(G['jag'], u, v), tex(G['big'], u / 3.1, v / 3.1)
     A = A * (1 + .055 * big)[..., None]; B = B * (1 + .05 * big)[..., None]
@@ -154,10 +165,11 @@ def rules():
         rows.append(r); build.append(b)
     amount = {}
     rng = np.random.default_rng(9)
+    lumps = gaussian_filter(rng.normal(size=(SIZE, SIZE)), 1.7); lumps = lumps / lumps.std() * .30 * (not M.get('mirror'))
     for x0, y0, r0 in EMBER:
         for y in range(SIZE):
             for x in range(SIZE):
-                q = np.hypot(x + .5 - x0, y + .5 - y0) / (r0 + .5 * np.sin(3 * np.arctan2(y + .5 - y0, x + .5 - x0)))
+                q = np.hypot(x + .5 - x0, y + .5 - y0) / (r0 + .5 * np.sin(3 * np.arctan2(y + .5 - y0, x + .5 - x0))) * (1 if M.get('mirror') else .78) + lumps[y, x]
                 if q < 1 and rows[y][x] == 's': amount[f'{x},{y}'] = max(amount.get(f'{x},{y}', 0), int(round(22 + 40 * (1 - q))))
     os.makedirs(ROOT + '/game/data/maps', exist_ok=True)
     json.dump(dict(name=NAME, title=TITLE, chunks=CHUNKS, margin=MARGIN, size=SIZE, terrain=rows, build=build, ember=amount, spires=[list(s) for s in SPIRES], start=START, chunk=CHUNK), open(ROOT + '/game/data/maps/' + NAME + '.json', 'w'), indent=0)
@@ -167,8 +179,10 @@ def rules():
 G = {}
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
-    G.update(sand=sand(), rock=rock(), edge=noise(21, 5, 4), jag=noise(23, 9, 3), big=noise(29, 1, 3), shape=shape())
+    G.update(shape=shape())
     rows, build = rules()
+    if '--rules' in sys.argv: sys.exit()
+    G.update(sand=sand(), rock=rock(), edge=noise(21, 5, 4), jag=noise(23, 9, 3), big=noise(29, 1, 3))
     with Pool(4) as p: parts = p.map(paint, [(x, y) for y in range(CHUNKS[1]) for x in range(CHUNKS[0])], chunksize=1)
     m = Image.new('RGB', (CHUNKS[0] * 128, CHUNKS[1] * 128)); [m.paste(i, (x * 128, y * 128)) for x, y, i in parts]
     k = MARGIN * 128 // CHUNK; m.crop((k, k, k + SIZE * 16, k + SIZE * 8)).save(OUT + '/minimap.png')

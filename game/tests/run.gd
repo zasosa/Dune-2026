@@ -10,7 +10,7 @@ var map: Dictionary
 func _initialize() -> void:
 	map = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/twin_plateaus.json"))
 	var only := OS.get_cmdline_user_args()
-	for name in ["names", "crossing", "placement", "economy", "crowded", "production", "battle"]:
+	for name in ["names", "crossing", "placement", "economy", "crowded", "production", "battle", "large"]:
 		if only.is_empty() or name in only:
 			var t := Time.get_ticks_msec()
 			var problem: String = call("test_" + name)
@@ -291,3 +291,58 @@ func test_battle() -> String:
 			break
 	print("     %.0f s, up to %d units, lost %d and %d, winner %s" % [w.time, most, w.sides[0].stats.lost, w.sides[1].stats.lost, "yes" if w.over else "none"])
 	return "pass" if w.over else "nobody won"
+
+
+## Every start place of the large maps must be good for a base that earns money, and connected to the others.
+## MAP=name in the environment tests one map only, so several can run side by side.
+func test_large() -> String:
+	var one := OS.get_environment("MAP")
+	var found := ""
+	for id: String in Menu.MAPS:
+		if id == Menu.MAP or (one != "" and id != one):
+			continue
+		var m := Game.load_map(id)
+		var n: int = m.start.size()
+		for first in range(0, n, 4):
+			var r := large(m, range(4).map(func(i): return (first + i) % n))
+			if r != "pass":
+				found = "%s: %s" % [m.title, r]
+				print("     ", found)
+	return "pass" if found == "" else found
+
+
+func large(m: Dictionary, places: Array) -> String:
+	var w := World.new()
+	w.setup(m, ["t", "k", "i", "v"], 2000.0, 3, places)
+	var players: Array[Opponent] = []
+	for s in w.sides:
+		var p := Opponent.new()
+		p.setup(w, s, "normal")
+		p.next_wave = 260.0
+		players.append(p)
+	for i in 4:
+		var way: Array[Vector2i] = w.navs["harvester"].path(w.buildings[i].door, w.buildings[(i + 1) % 4].door)
+		if way.is_empty() or way[-1] != w.buildings[(i + 1) % 4].door:
+			return "no way from start %d to %d" % [places[i], places[(i + 1) % 4]]
+	var began := Time.get_ticks_msec()
+	var slowest := 0
+	for i in int(420 / DT):
+		var t := Time.get_ticks_usec()
+		w.step(DT)
+		for p in players:
+			if not p.side.beaten:
+				p.step(DT)
+		slowest = maxi(slowest, Time.get_ticks_usec() - t)
+		if i % 30 == 0:
+			var o := overlap(w)
+			if o != "":
+				return "%s after %.0f s" % [o, w.time]
+		if i == int(300 / DT):
+			for s in w.sides:
+				var kinds := w.buildings.filter(func(b): return b.side == s).map(func(b): return b.kind)
+				if not ("refinery" in kinds and "works" in kinds and "radar" in kinds):
+					return "start %d has only %s" % [places[s.index], kinds]
+				if s.stats.mined < 1400:
+					return "start %d earned only %d" % [places[s.index], s.stats.mined]
+	print("     %s %s: income %s, %d units, %.1f ms a step, slowest %.0f ms" % [m.title, places, w.sides.map(func(s): return int(s.stats.mined)), w.units.size(), (Time.get_ticks_msec() - began) / (420 / DT), slowest / 1000.0])
+	return "pass"

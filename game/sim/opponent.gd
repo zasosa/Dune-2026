@@ -18,6 +18,8 @@ var wave := 0
 var defend_at := Vector2.ZERO
 var alarm := 0.0
 var stuck_on := 0
+var search := {}                       ## the hunt for a building site, spread over many moments
+var skip := {}                         ## kind: time until which it is not tried again for lack of room
 
 
 func setup(w: World, s: Side, level_name: String) -> void:
@@ -37,7 +39,11 @@ func setup(w: World, s: Side, level_name: String) -> void:
 func step(dt: float) -> void:
 	alarm -= dt
 	think -= dt
-	if think > 0.0 or world.over:
+	if world.over:
+		return
+	if not search.is_empty() and not search.done:
+		_search_on()
+	if think > 0.0:
 		return
 	think = 1.0
 	_build()
@@ -56,50 +62,77 @@ func _build() -> void:
 	var line: Array = side.lines["yard"]
 	if not line.is_empty():
 		if line[0].ready:
-			var at := _find_place(line[0].kind)
-			if at.x >= 0:
-				world.place(side, at)
-				stuck_on = 0
-			else:
-				stuck_on += 1
-				if stuck_on > 8:
-					world.cancel(side, line[0].kind)
+			if search.is_empty():
+				_search(line[0].kind)
+			elif search.done:
+				var at: Vector2i = search.found
+				search = {}
+				if at.x >= 0 and world.place(side, at):
 					stuck_on = 0
+				else:
+					stuck_on += 1
+					if stuck_on > 5:
+						skip[line[0].kind] = world.time + 90.0
+						world.cancel(side, line[0].kind)
+						stuck_on = 0
 		return
-	if side.low_power() and world.missing(side, "power").is_empty():
+	if side.low_power() and world.missing(side, "power").is_empty() and skip.get("power", 0.0) < world.time:
 		world.start(side, "power")
 		return
 	var want := {}
 	for kind: String in PLAN:
 		want[kind] = want.get(kind, 0) + 1
-		if _count(kind) < want[kind]:
+		if _count(kind) < want[kind] and skip.get(kind, 0.0) < world.time:
 			if world.missing(side, kind).is_empty():
 				world.start(side, kind)
 			return
 
 
+## Finds a building site at once. During a battle the same search runs in small portions instead.
 func _find_place(kind: String) -> Vector2i:
+	_search(kind)
+	while not search.done:
+		_search_on()
+	var at: Vector2i = search.found
+	search = {}
+	return at
+
+
+func _search(kind: String) -> void:
+	search = {kind = kind, tries = [] as Array[Vector2i], good = [] as Array[Vector2i], next = 0, sorted = false, done = false, found = Vector2i(-1, -1)}
 	var home := world.buildings.filter(func(b): return b.side == side)
 	if home.is_empty():
-		return Vector2i(-1, -1)
+		search.done = true
+		return
 	var from: Vector2i = home[world.rng.randi() % home.size()].cell if stuck_on > 2 else home[0].cell
-	@warning_ignore("integer_division")
-	var front := Vector2(world.size, world.size) / 2.0
-	var tries: Array[Vector2i] = []
 	for r in range(1, 17):
-		tries.append_array(World.ring(from, r))
-	var good: Array[Vector2i] = []
-	for c in tries:
-		if world.why_not(kind, side, c, false) == "":
-			good.append(c)
-			if good.size() >= 30:
-				break
-	if kind == "rocket_post":
-		good.sort_custom(func(a, b): return Vector2(a).distance_to(front) < Vector2(b).distance_to(front))
-	for c in good:
-		if world.why_not(kind, side, c) == "":
-			return c
-	return Vector2i(-1, -1)
+		search.tries.append_array(World.ring(from, r))
+
+
+## One portion: forty quick looks, or one thorough check.
+func _search_on() -> void:
+	if not search.sorted:
+		for i in 40:
+			if search.next >= search.tries.size() or search.good.size() >= 30:
+				var front := Vector2(world.size, world.size) / 2.0
+				if search.kind == "rocket_post":
+					search.good.sort_custom(func(a, b): return Vector2(a).distance_to(front) < Vector2(b).distance_to(front))
+				search.sorted = true
+				search.next = 0
+				return
+			var c: Vector2i = search.tries[search.next]
+			search.next += 1
+			if world.why_not(search.kind, side, c, false) == "":
+				search.good.append(c)
+		return
+	if search.next >= search.good.size():
+		search.done = true
+		return
+	var site: Vector2i = search.good[search.next]
+	search.next += 1
+	if world.why_not(search.kind, side, site) == "":
+		search.found = site
+		search.done = true
 
 
 func _train() -> void:
@@ -136,12 +169,11 @@ func _fight() -> void:
 
 
 func _target() -> Vector2i:
-	var foe := world.enemy_of(side)
 	var home := Vector2(side_home())
 	var best := Vector2i(-1, -1)
 	var best_d := INF
 	for b in world.buildings:
-		if b.side == foe:
+		if b.side != side:
 			var d := b.middle().distance_to(home) * world.rng.randf_range(0.8, 1.2)
 			if d < best_d:
 				best_d = d

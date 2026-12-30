@@ -5,6 +5,7 @@ extends RefCounted
 var index := 0
 var house := "t"
 var human := false
+var beaten := false
 var credits := 0.0
 var made := 0
 var used := 0

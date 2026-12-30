@@ -3,6 +3,8 @@ extends RefCounted
 ## Finds ways for one kind of unit. A tile is open only if the unit's whole picture stays clear of every
 ## building picture there, so nothing is ever driven behind or in front of a building it would cover.
 
+const WAYS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1)]
+
 var kind := ""
 var box := Rect2()
 var size := 0
@@ -54,18 +56,28 @@ func box_at(c: Vector2i) -> Rect2:
 	return Rect2(box.position + Iso.center_on_screen(c), box.size)
 
 
-## Tiles where this unit would touch any of the given screen strips.
+## Tiles where this unit would touch any of the given screen strips, or would touch them on its way to
+## the next tile although it fits on both.
 func tiles_touching(strips: Array[Rect2], bounds: Rect2) -> Array[Vector2i]:
 	var found: Array[Vector2i] = []
-	var area := Rect2(bounds.position - box.end, bounds.size + box.size)
+	var near: Array[Vector2i] = []
+	var area := Rect2(bounds.position - box.end, bounds.size + box.size).grow_individual(64, 32, 64, 32)
 	for c in tiles_in(area):
 		var b := box_at(c)
-		if not b.intersects(bounds):
-			continue
-		for s in strips:
-			if b.intersects(s):
-				found.append(c)
-				break
+		if World._hits(b, strips):
+			found.append(c)
+		elif World._hits(b.grow_individual(64, 32, 64, 32), strips):
+			near.append(c)
+	var rubbing: Array[Vector2i] = []
+	for c in near:
+		var b := box_at(c)
+		for d: Vector2i in WAYS:
+			if not c + d in found and not c + d in rubbing:
+				var by := Vector2((d.x - d.y) * 64, (d.x + d.y) * 32)
+				if World._hits(Rect2(b.position + by * 0.25, b.size), strips) or World._hits(Rect2(b.position + by * 0.5, b.size), strips):
+					rubbing.append(c)
+					break
+	found.append_array(rubbing)
 	return found
 
 

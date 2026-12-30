@@ -14,6 +14,7 @@ signal landed(shot: Dictionary)
 signal notice(side: Side, text: String, sound: String)
 signal under_attack(side: Side, where: Vector2)
 signal finished(winner: Side)
+signal defeated(side: Side)
 
 var map: Dictionary
 var size := 0
@@ -34,7 +35,8 @@ var _ids := 0
 var _roads: Array[Rect2] = []
 
 
-func setup(map_data: Dictionary, houses: Array, start_credits: float, seed_value := 1) -> void:
+## `places` names the start place of each house; without it they take the first ones in order.
+func setup(map_data: Dictionary, houses: Array, start_credits: float, seed_value := 1, places: Array = []) -> void:
 	map = map_data
 	size = int(map.size)
 	terrain = PackedStringArray(map.terrain)
@@ -62,7 +64,8 @@ func setup(map_data: Dictionary, houses: Array, start_credits: float, seed_value
 		side.house = houses[i]
 		side.credits = start_credits
 		sides.append(side)
-		var at := Vector2i(int(map.start[i][0]), int(map.start[i][1]))
+		var place: Array = map.start[places[i] if places else i]
+		var at := Vector2i(int(place[0]), int(place[1]))
 		var yard := add_building("yard", side, at)
 		yard.age = 99.0
 		for k in ["tank", "tank", "rifleman", "rifleman", "rifleman"]:
@@ -79,8 +82,8 @@ func spire_rect(c: Vector2i) -> Rect2:
 	return Rect2(Iso.center_on_screen(c) + Vector2(b[0], b[1]) - foot, Vector2(b[2] - b[0], b[3] - b[1]))
 
 
-func enemy_of(s: Side) -> Side:
-	return sides[1 - s.index]
+func enemies_of(s: Side) -> Array[Side]:
+	return sides.filter(func(o): return o != s and not o.beaten)
 
 
 func id() -> int:
@@ -575,7 +578,7 @@ func _access_problem(kind: String, side: Side, strips: Array[Rect2], bounds: Rec
 	var out := _open_near(nav, Vector2i(size / 2, size / 2) + (me.position - Vector2i(size / 2, size / 2)) / 3)
 	var before := {}
 	for b in buildings:
-		if b.door.x >= 0:
+		if b.door.x >= 0 and b.rect().grow(16).intersects(me):       # the others are too far away to notice
 			before[b] = nav.path(b.door, out).size()
 	var shut := nav.tiles_touching(strips, bounds)
 	for y in range(me.position.y, me.end.y):
@@ -1126,10 +1129,20 @@ func _check_end() -> void:
 	if over:
 		return
 	for s in sides:
-		if not buildings.any(func(b): return b.side == s):
+		if s.beaten or buildings.any(func(b): return b.side == s):
+			continue
+		s.beaten = true
+		for u in units.filter(func(u): return u.side == s):
+			u.alive = false
+			_leave_door(u)
+			units.erase(u)
+			unit_removed.emit(u)
+		var left := enemies_of(s)
+		if s.human or left.size() == 1:
 			over = true
-			finished.emit(enemy_of(s))
+			finished.emit(left[0])
 			return
+		defeated.emit(s)
 
 
 # ---------------------------------------------------------------- clock

@@ -9,7 +9,8 @@ Installers are under [Releases](https://github.com/zasosa/Dune-2026/releases).
   - `data/catalog.gd` every name, price and strength. Menus read their texts only from here.
   - `sim/` the rules, without pictures. `view/` what you see. `ui/` menus and the sidebar.
   - `data/maps/` what the rules know about each map; `art/ground/` its painted ground, loaded in pieces.
-- `art-source/` the original pictures. `tools/make_assets.py` turns them into game sheets, `tools/paint_map.py` paints a map
+- `art-source/` the original pictures. `tools/make_assets.py` turns them into game sheets, `tools/paint_map.py NAME` paints a map
+  from the land described in `tools/maps.py`
   (Python 3 with numpy, scipy and Pillow).
 - `packaging/` and `.github/workflows/godot.yml` build and test the installers. To publish, raise `packaging/VERSION` and the
   versions in `game/export_presets.cfg`, and put `[release]` in the commit message.

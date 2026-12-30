@@ -8,8 +8,7 @@ signal restart
 var sound: Sound
 var world := World.new()
 var me: Side
-var foe: Side
-var rival := Opponent.new()
+var rivals: Array[Opponent] = []
 var level := "normal"
 var houses := ["t", "k"]
 var map_name := "twin_plateaus"
@@ -40,14 +39,29 @@ var _last_click := -9.0
 var _last_group := [-1, -9.0]
 
 
-func configure(house: String, enemy: String, level_name: String, map_id: String) -> void:
-	houses = [house, enemy]
+func configure(house: String, enemies: Array, level_name: String, map_id: String) -> void:
+	houses = [house] + enemies
 	level = level_name
 	map_name = map_id
 
 
 static func load_map(id: String) -> Dictionary:
 	return JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/%s.json" % id))
+
+
+## Two houses take the first two places. On larger maps everyone gets a random one, spread out.
+static func start_places(map: Dictionary, houses_count: int) -> Array:
+	var all := range(map.start.size())
+	if all.size() <= 2:
+		return all
+	var at := func(i: int) -> Vector2: return Vector2(map.start[i][0], map.start[i][1])
+	var picked := [all.pick_random()]
+	while picked.size() < houses_count:
+		var rest := all.filter(func(i): return not i in picked)
+		var room := func(i: int) -> float: return picked.map(func(p): return at.call(p).distance_to(at.call(i))).min()
+		rest.sort_custom(func(a, b): return room.call(a) > room.call(b))
+		picked.append(rest[0])
+	return picked
 
 
 func _ready() -> void:
@@ -63,6 +77,7 @@ func _ready() -> void:
 			sound.play(snd))
 	world.under_attack.connect(_on_attacked)
 	world.finished.connect(_on_finished)
+	world.defeated.connect(func(s: Side): hud.say("%s is defeated" % Catalog.HOUSES[s.house].name, 8.0))
 	var map := load_map(map_name)
 	ground.setup(map)
 	add_child(ground)
@@ -86,11 +101,13 @@ func _ready() -> void:
 	add_child(rings)
 	hud = Hud.new()
 	hud.game = self
-	world.setup(map, houses, 2500.0, randi())
+	world.setup(map, houses, 2500.0, randi(), start_places(map, houses.size()))
 	me = world.sides[0]
-	foe = world.sides[1]
 	me.human = true
-	rival.setup(world, foe, level)
+	for s in world.enemies_of(me):
+		var rival := Opponent.new()
+		rival.setup(world, s, level)
+		rivals.append(rival)
 	add_child(hud)
 	var field := EmberField.new()
 	field.setup(world)
@@ -112,14 +129,16 @@ func _ready() -> void:
 		if b.side == me:
 			camera.look_at_tile(b.middle() + Vector2(1, 0))
 	ground.show_area(camera.area(), true)
-	hud.say("Destroy every %s building" % Catalog.HOUSES[foe.house].name, 9.0)
+	hud.say("Destroy every %s building" % (Catalog.HOUSES[houses[1]].name if houses.size() == 2 else "enemy"), 9.0)
 
 
 func _physics_process(dt: float) -> void:
 	if world.over:
 		return
 	world.step(dt)
-	rival.step(dt)
+	for rival in rivals:
+		if not rival.side.beaten:
+			rival.step(dt)
 
 
 func _process(dt: float) -> void:
@@ -214,8 +233,8 @@ func _on_building_gone(b: Building, sold: bool) -> void:
 	sound.play("boomlarge", _far(b.middle()))
 	if b.side == me:
 		hud.say("%s destroyed" % b.def.name, 4.0, true)
-	elif b.side == foe:
-		hud.say("Enemy %s destroyed" % b.def.name)
+	else:
+		hud.say("%s %s destroyed" % [Catalog.HOUSES[b.side.house].name, b.def.name])
 
 
 func _on_fired(from: Vector2, s: Dictionary) -> void:
@@ -410,7 +429,7 @@ func order_at(p: Vector2) -> void:
 			marks.pulse(Iso.center_on_screen(tile), Color(0.6, 1, 0.6))
 		return
 	var what := _under(p)
-	if what and what.side == foe:
+	if what and what.side != me:
 		world.order_attack(selected, what)
 		marks.pulse(Iso.to_screen(what.middle()), Color(1, 0.3, 0.2))
 		var others := selected.filter(func(u): return u.def.damage <= 0)
@@ -435,7 +454,7 @@ func _use_tool() -> void:
 	match tool:
 		"attack":
 			tool = ""
-			if what and what.side == foe:
+			if what and what.side != me:
 				world.order_attack(army(), what)
 				marks.pulse(Iso.to_screen(what.middle()), Color(1, 0.3, 0.2))
 			else:

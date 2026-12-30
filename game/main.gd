@@ -17,7 +17,7 @@ func _ready() -> void:
 ## Used by the build to check that an installed game really starts a battle.
 func _smoke() -> void:
 	await get_tree().create_timer(1.0).timeout
-	start("t", "normal", Menu.MAP)
+	start("t", 1, "normal", Menu.MAP)
 	await get_tree().create_timer(4.0).timeout
 	var game := current as Game
 	var fine: bool = game.world.time > 2.0 and game.world.buildings.size() == 2 and game.ground.shown.size() > 0
@@ -31,13 +31,13 @@ func show_menu() -> void:
 	sound.music("riftmenu")
 
 
-func start(house: String, level: String, map_name: String) -> void:
-	var enemy := "k" if house != "k" else "t"
+func start(house: String, opponents: int, level: String, map_name: String) -> void:
+	var enemies := ["k", "t", "i", "v"].filter(func(h): return h != house).slice(0, opponents)
 	var game := Game.new()
-	game.configure(house, enemy, level, map_name)
+	game.configure(house, enemies, level, map_name)
 	_swap(game)
 	game.quit_to_menu.connect(show_menu)
-	game.restart.connect(func(): start(house, level, map_name))
+	game.restart.connect(func(): start(house, opponents, level, map_name))
 	sound.music("riftgame")
 
 
