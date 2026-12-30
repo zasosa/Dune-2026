@@ -1,10 +1,6 @@
-The houses are now called Atreides, Harkonnen, Ordos and Fremen.
+New look: the buildings and vehicles of all four houses are repainted, weathered and dusty, with sand piled at the walls. Concrete is worn and sand blows across it. Spice, rock needles and the sandworm are newly painted, and battles leave craters and scorch marks.
 
-Spice is now orange powder in the sand instead of crystals. It fades as harvesters collect it.
-
-Sandworms live under the open sand. They hear vehicles and harvesters, a warning tells you when one is hunting, and rock is safe. They can be switched off before a battle.
-
-Wind blows sand over the ground, with gusts, whirlwinds and sound. It can be switched off in the settings.
+The Long Erg has the new terrain with dunes, broken cliffs and mountains. The other six maps follow.
 
 This is a free fan project and has no connection to the owners of Dune.
 

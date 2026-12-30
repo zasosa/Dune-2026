@@ -6,7 +6,7 @@ enum State { AWAY, ROAM, HUNT, STRIKE }
 
 const ROAM_SPEED := 1.5
 const HUNT_SPEED := 2.5                ## faster than tanks and harvesters on sand, slower than buggies
-const BITE := 0.75                     ## seconds from breaking the surface to closing the mouth
+const BITE := 0.8                      ## seconds from breaking the surface to closing the mouth
 const STRIKE := 1.9
 const REACH := 0.95
 

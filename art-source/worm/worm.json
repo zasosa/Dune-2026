@@ -1,0 +1,26 @@
+{
+ "frame": [
+  800,
+  640
+ ],
+ "anchor": [
+  300,
+  490
+ ],
+ "columns": 8,
+ "frames": 20,
+ "fps": 11.0,
+ "close": 9,
+ "scale": 0.5,
+ "hole": {
+  "frame": [
+   580,
+   300
+  ],
+  "anchor": [
+   290,
+   150
+  ]
+ },
+ "shadow": "worm_strike_shadow.png"
+}

@@ -11,7 +11,7 @@ Installers are under [Releases](https://github.com/zasosa/Dune-2026/releases).
   - `data/maps/` what the rules know about each map; `art/ground/` its painted ground, loaded in pieces.
 - `art-source/` the original pictures. `tools/make_assets.py` turns them into game sheets, `tools/paint_map.py NAME` paints a map
   from the land described in `tools/maps.py`
-  (Python 3 with numpy, scipy and Pillow).
+  (Python 3 with numpy, scipy, numba, opencv and Pillow).
 - `packaging/` and `.github/workflows/godot.yml` build and test the installers. To publish, raise `packaging/VERSION` and the
   versions in `game/export_presets.cfg`, and put `[release]` in the commit message.
 
