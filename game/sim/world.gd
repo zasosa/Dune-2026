@@ -189,6 +189,7 @@ static func ring(c: Vector2i, r: int) -> Array[Vector2i]:
 
 func send(u: Unit, to: Vector2i) -> void:
 	u.goal = to
+	u.hold = 0.0
 	u.tries = 0
 	u.stuck = 0.0
 	u.path = navs[u.kind].path(u.next, to)
@@ -279,8 +280,9 @@ func _step(u: Unit, dt: float) -> void:
 	if u.path.is_empty() and not u.moving():
 		# the way ended early because of a crowd: try again from here
 		if u.cell != u.goal and u.order in [Unit.Order.MOVE, Unit.Order.HARVEST]:
+			u.hold -= dt
 			u.stuck += dt
-			if u.stuck > u.patience:
+			if u.stuck > u.patience and u.hold <= 0.0:
 				u.stuck = 0.0
 				u.tries += 1
 				if u.tries > 24 or not navs[u.kind].open(u.goal):
@@ -383,11 +385,11 @@ func _blocked(u: Unit, hit: Array[Unit], dt: float) -> void:
 	var asked := false
 	if u.tries % 4 != 0:
 		for o in hit:
-			if o.side == u.side and _can_step_aside(o):
+			if o.side == u.side and _can_step_aside(o) and (o.order != Unit.Order.HARVEST or u.order == Unit.Order.HARVEST):
 				asked = _make_way(o, u) or asked
 	if asked:
 		u.patience = 1.3
-		if u.path.is_empty() or u.path[-1] != u.goal:
+		if u.hold <= 0.0 and (u.path.is_empty() or u.path[-1] != u.goal):
 			u.path = nav.path(u.cell, u.goal)
 	elif whole:
 		u.path = p
@@ -413,6 +415,34 @@ func _tight_step(u: Unit, nav: Nav, way: Array[Vector2i]) -> Vector2i:
 	return Vector2i(-1, -1)
 
 
+## Shortest way to a tile outside the lane that can be driven right now without touching anyone.
+func _way_clear_of(o: Unit, lane: Array[Rect2], around: Array[Unit]) -> Array[Vector2i]:
+	var nav: Nav = navs[o.kind]
+	var came := {o.cell: o.cell}
+	var line: Array[Vector2i] = [o.cell]
+	var i := 0
+	while i < line.size() and i < 260:
+		var c := line[i]
+		i += 1
+		var here := nav.box_at(c)
+		if c != o.cell and not _hits(here, lane):
+			var way: Array[Vector2i] = []
+			while c != o.cell:
+				way.push_front(c)
+				c = came[c]
+			return way
+		for d: Vector2i in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1)]:
+			var to := c + d
+			if came.has(to) or not nav.open(to) or not nav.open(Vector2i(to.x, c.y)) or not nav.open(Vector2i(c.x, to.y)):
+				continue
+			var sweep := here.merge(nav.box_at(to))
+			if around.any(func(n): return sweep.intersects(n.claim)):
+				continue
+			came[to] = c
+			line.append(to)
+	return []
+
+
 ## Parked, or held up for so long that both would wait for each other forever.
 func _can_step_aside(o: Unit) -> bool:
 	if o.moving() or o.target != null or not (o.parked() or o.tries > 2):
@@ -421,38 +451,74 @@ func _can_step_aside(o: Unit) -> bool:
 
 
 ## Asks a parked friend to step aside; false if there is nowhere to go.
-func _make_way(o: Unit, for_unit: Unit) -> bool:
+func _make_way(o: Unit, for_unit: Unit, asked: Array[Unit] = []) -> bool:
 	var nav: Nav = navs[for_unit.kind]
 	var lane: Array[Rect2] = []
 	var at := for_unit.cell
-	for c in for_unit.path.slice(0, 5):
+	for c in for_unit.path.slice(0, 14):
 		lane.append(nav.box_at(at).merge(nav.box_at(c)))
 		at = c
-	# the way out must not lead through the one who is asking
-	var mine: Nav = navs[o.kind]
-	var avoid := mine.tiles_touching([for_unit.claim], for_unit.claim)
-	var checked := 0
-	for strict in [true, false]:
-		for r in range(1, 12):
-			for c in ring(o.cell, r):
-				if not mine.open(c):
-					continue
-				var area := mine.box_at(c)
-				if _hits(area, lane) or not area_free(area, o) or (strict and _hits(area, _roads)):
-					continue
-				checked += 1
-				if checked > 24:
-					break
-				var way := mine.path(o.cell, c, avoid)
-				if way.is_empty() or way[-1] != c:
-					continue
-				o.path = way
-				o.tries = 0
-				if not o.order in [Unit.Order.MOVE, Unit.Order.HARVEST] or o.cell == o.goal:
-					o.goal = c          # otherwise it steps aside and then goes on to its own goal
+	asked.append(o)
+	# only a way that is free right now helps; a wish that needs others to move first ends in gridlock
+	var around: Array[Unit] = []
+	for n in units:
+		if n != o and n.pos.distance_to(o.pos) < 12.0:
+			around.append(n)
+	var way := _way_clear_of(o, lane, around)
+	if not way.is_empty():
+		o.path = way
+		o.tries = 0
+		o.hold = 4.0
+		if not o.order in [Unit.Order.MOVE, Unit.Order.HARVEST] or o.cell == o.goal:
+			o.goal = way[-1]        # otherwise it steps aside and then goes on to its own goal
+		return true
+	var first := asked[0] == o
+	if first and for_unit.tries > 4 and _back_off(o, for_unit, lane):
+		return true
+	# boxed in: the neighbours have to go first
+	if asked.size() < 6:
+		around.sort_custom(func(x, y): return x.pos.distance_squared_to(o.pos) < y.pos.distance_squared_to(o.pos))
+		for n in around.slice(0, 5):
+			if n != for_unit and not n in asked and n.side == o.side and _can_step_aside(n) and _make_way(n, for_unit, asked):
 				return true
-		checked = 0
-	return false
+	return first and _back_off(o, for_unit, lane)
+
+
+## The one who asks is itself in the way: it backs off, then the other drives out.
+func _back_off(o: Unit, for_unit: Unit, lane: Array[Rect2]) -> bool:
+	if for_unit.moving():
+		return false
+	var around: Array[Unit] = []
+	var others: Array[Unit] = []
+	for n in units:
+		if n == o or n == for_unit:
+			continue
+		if n.pos.distance_to(o.pos) < 12.0:
+			around.append(n)
+		if n.pos.distance_to(for_unit.pos) < 12.0:
+			others.append(n)
+	others.append(o)
+	var way := _way_clear_of(o, lane, around)
+	if way.is_empty():
+		return false
+	var nav: Nav = navs[o.kind]
+	var out: Array[Rect2] = [nav.box_at(o.cell)]
+	var at := o.cell
+	for c in way:
+		out.append(nav.box_at(at).merge(nav.box_at(c)))
+		at = c
+	var back := _way_clear_of(for_unit, out, others)
+	if back.is_empty():
+		return false
+	for_unit.path = back
+	for_unit.hold = 5.0
+	o.path = way
+	o.tries = 0
+	o.patience = 1.5
+	o.hold = 4.0
+	if not o.order in [Unit.Order.MOVE, Unit.Order.HARVEST] or o.cell == o.goal:
+		o.goal = way[-1]
+	return true
 
 
 # ---------------------------------------------------------------- buildings
@@ -557,6 +623,9 @@ func _find_door(r: Rect2i) -> Vector2i:
 	@warning_ignore("integer_division")
 	var mid := r.position.x + r.size.x / 2
 	for out in range(0, 4):
+		var below := Vector2i(mid, r.end.y + out)
+		if below.y >= size or terrain[below.y][below.x] == "c":
+			break                    # not down in the sand below a cliff
 		for side_step in [0, -1, 1]:
 			var c := Vector2i(mid + side_step, r.end.y + out)
 			if nav.open(c):
@@ -856,7 +925,7 @@ func _harvest(u: Unit, dt: float) -> void:
 					u.job = "unload"
 				else:
 					u.think -= dt
-					if u.think <= 0.0:
+					if u.think <= 0.0 and u.hold <= 0.0:
 						u.think = 0.7
 						for o in claims_hit(navs["harvester"].box_at(u.refinery.door), u):
 							if o.side == u.side and o.parked():

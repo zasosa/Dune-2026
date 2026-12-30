@@ -26,6 +26,7 @@ var hunt_goal := Vector2i.ZERO
 var stuck := 0.0
 var patience := 0.4
 var tries := 0
+var hold := 0.0                      ## stays aside this long before driving on
 var fuss := 0                        ## how often it was held up since the last order
 var think := 0.0
 # harvester

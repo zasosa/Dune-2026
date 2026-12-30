@@ -13,7 +13,7 @@ from scipy.spatial import cKDTree
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 NAME, TITLE = 'twin_plateaus', 'Twin Plateaus'
 OUT = f'{ROOT}/game/art/ground/{NAME}'
-SIZE = 48                      # tiles along each side
+SIZE = 56                      # tiles along each side
 P, RES = 16, 80; N = P * RES   # the brushwork pattern spans 16 tiles
 F = P / 8
 FIELD, PAD = 20, 4             # resolution and margin of the shape field
@@ -23,11 +23,11 @@ MARGIN = 512                   # dark border around the picture, so the view nev
 CHUNKS = (-(-(SIZE * 128 + 2 * MARGIN) // CHUNK), -(-(SIZE * 64 + 2 * MARGIN) // CHUNK))
 
 # x, y, radius x, radius y: rock plateaus. The map mirrors along its diagonal, so both sides get the same land.
-ROCKS = [(11, 36, 9.6, 9.2), (6.5, 41, 5, 5), (24.5, 24.5, 3.1, 3.1), (40, 40, 4.2, 4.2), (7.5, 8, 3.6, 3.2)]
-RAMPS = [(20.4, 36.5, 2.6), (13.5, 45.6, 2.2)]                  # places where the cliff runs out into the sand
-EMBER = [(26.5, 38.5, 3.4), (9, 20.5, 3.3), (30.5, 30.5, 2.6), (17.0, 17.0, 2.8)]
-SPIRES = [(24, 24, 1), (26, 25, 3), (39, 41, 2), (7, 7, 2), (16, 25, 1), (31, 43, 3), (3, 28, 2)]
-START = [(9, 35), (35, 9)]                                      # top corner tile of each Construction Yard
+ROCKS = [(13.5, 42, 12.4, 11.8), (7, 48, 5.5, 5.5), (28.5, 28.5, 3.1, 3.1), (47, 47, 4.4, 4.4), (8.5, 9, 3.6, 3.2)]
+RAMPS = [(25.6, 43, 3.2), (16.5, 53.4, 2.6)]                    # places where the cliff runs out into the sand
+EMBER = [(32.5, 44.5, 3.6), (10.5, 23, 3.6), (36, 36, 2.8), (20, 20, 3.0)]
+SPIRES = [(28, 28, 1), (30, 29, 3), (46, 48, 2), (8, 8, 2), (19, 28, 1), (38, 50, 3), (3, 31, 2)]
+START = [(11, 39), (39, 11)]                                      # top corner tile of each Construction Yard
 mirror = lambda l: l + [(b, a, *r) for a, b, *r in l if a != b]
 ROCKS = mirror([(x, y, a, b) for x, y, a, b in ROCKS]); ROCKS = [(x, y, a, b) if i < 5 else (x, y, b, a) for i, (x, y, a, b) in enumerate(ROCKS)]
 RAMPS, EMBER, SPIRES = mirror(RAMPS), mirror(EMBER), mirror(SPIRES)

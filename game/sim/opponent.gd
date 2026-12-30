@@ -86,7 +86,7 @@ func _find_place(kind: String) -> Vector2i:
 	@warning_ignore("integer_division")
 	var front := Vector2(world.size, world.size) / 2.0
 	var tries: Array[Vector2i] = []
-	for r in range(1, 14):
+	for r in range(1, 17):
 		tries.append_array(World.ring(from, r))
 	var good: Array[Vector2i] = []
 	for c in tries:

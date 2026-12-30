@@ -54,14 +54,14 @@ func _scene() -> void:
 	for k: String in Catalog.UNITS:
 		w.navs[k] = Nav.new()
 		w.navs[k].setup(k, w.size, w.terrain)
-	for p in [["yard", 8, 33], ["refinery", 13, 33], ["works", 13, 38], ["power", 8, 38], ["radar", 9, 29], ["barracks", 5, 36]]:
+	for p in [["yard", 11, 38], ["refinery", 16, 35], ["works", 17, 42], ["power", 11, 32], ["barracks", 13, 44], ["power", 21, 38]]:
 		if w.why_not(p[0], side, Vector2i(p[1], p[2]), false) == "":
 			var b := w.add_building(p[0], side, Vector2i(p[1], p[2]))
 			b.age = 9.0
 			var v := BuildingView.new()
 			v.setup(b)
 			things.add_child(v)
-	camera.position = Iso.to_screen(Vector2(11, 34.5))
+	camera.position = Iso.to_screen(Vector2(14, 39))
 	stage.add_child(camera)
 	camera.make_current()
 	ground.show_area(Rect2(camera.position - Vector2(1500, 900), Vector2(3000, 1800)), true)
@@ -69,7 +69,7 @@ func _scene() -> void:
 
 func _process(dt: float) -> void:
 	time += dt
-	camera.position = Iso.to_screen(Vector2(11, 34.5)) + Vector2(-330 + sin(time * 0.05) * 130.0, cos(time * 0.04) * 40.0)
+	camera.position = Iso.to_screen(Vector2(14, 39)) + Vector2(-330 + sin(time * 0.05) * 130.0, cos(time * 0.04) * 40.0)
 	camera.zoom = Vector2.ONE * 1.12
 
 

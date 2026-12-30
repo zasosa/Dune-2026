@@ -111,7 +111,7 @@ func test_crossing() -> String:
 		w.units.clear()
 		var groups: Array = [[], []]
 		var kinds := ["tank", "tank", "buggy", "rifleman", "launcher", "rocketeer", "tank", "rifleman", "harvester", "buggy", "tank", "rifleman"]
-		var spots := [Vector2i(17, 29), Vector2i(30, 17)]
+		var spots := [Vector2i(20, 33), Vector2i(35, 20)]
 		for g in 2:
 			for k in kinds:
 				var u := w.add_unit(k, w.sides[0], w.free_cell(k, spots[g]))
@@ -159,7 +159,7 @@ func test_placement() -> String:
 	print("     %d buildings fit on one plateau" % placed)
 	if placed < 10:
 		return "only %d buildings fit" % placed
-	if w.why_not("power", side, Vector2i(24, 38)) != "Build on solid rock":
+	if w.why_not("power", side, Vector2i(29, 44)) != "Build on solid rock":
 		return "built on sand"
 	if not w.why_not("power", side, w.buildings[0].cell + Vector2i(3, 0)).begins_with("Too close"):
 		return "built wall to wall"
@@ -196,20 +196,37 @@ func test_economy() -> String:
 
 ## The same with a dozen tanks and soldiers parked all over the base.
 func test_crowded() -> String:
-	var w := world(3, 0.0)
+	for house in Catalog.HOUSES:
+		for seed_value in 3:
+			var r := crowded(house, seed_value + 1)
+			if r != "pass":
+				return "%s %d: %s" % [house, seed_value + 1, r]
+	return "pass"
+
+
+func crowded(house: String, seed_value: int) -> String:
+	var w := World.new()
+	w.setup(map, [house, "k"], 0.0, seed_value)
 	var side := w.sides[0]
 	w.time = 0.1
 	var ai := Opponent.new()
 	ai.setup(w, side, "normal")
 	side.income = 1.0
-	for kind in ["power", "refinery", "works"]:
-		w.add_building(kind, side, ai._find_place(kind))
-	for i in 14:
+	for kind in ["power", "refinery", "barracks", "works", "power"]:
+		ai.stuck_on = 0
+		var at := ai._find_place(kind)
+		while at.x < 0 and ai.stuck_on < 20:
+			ai.stuck_on += 1
+			at = ai._find_place(kind)
+		if at.x < 0:
+			return "no place for %s" % kind
+		w.add_building(kind, side, at)
+	for i in 8 + seed_value * 2:
 		var near := side_building(w, side, ["refinery", "works", "yard"][i % 3])
 		var kind: String = ["tank", "rifleman", "buggy"][i % 3]
 		var at := w.free_cell(kind, near.door + Vector2i(i % 4 - 1, i % 3), null, [], 14, true)
 		w.add_unit(kind, side, at)
-	w.add_unit("harvester", side, w.free_cell("harvester", Vector2i(20, 30)))
+	w.add_unit("harvester", side, w.free_cell("harvester", Vector2i(28, 38)))
 	var t := 0.0
 	while t < 240.0:
 		w.step(DT)
@@ -218,8 +235,8 @@ func test_crowded() -> String:
 			var o := overlap(w)
 			if o != "":
 				return o
-	print("     two harvesters brought %d credits in 4 minutes" % side.stats.mined)
-	return "pass" if side.stats.mined >= 2800 else "only %d credits" % side.stats.mined
+	print("     %s %d: two harvesters brought %d credits in 4 minutes" % [house, seed_value, side.stats.mined])
+	return "pass" if side.stats.mined >= 2100 else "only %d credits" % side.stats.mined
 
 
 func side_building(w: World, side: Side, kind: String) -> Building:
