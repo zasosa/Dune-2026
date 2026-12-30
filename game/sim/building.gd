@@ -7,6 +7,7 @@ var side: Side
 var def: Dictionary
 var cell := Vector2i.ZERO            ## top corner tile
 var hp := 0.0
+var full := 1.0                      ## health when undamaged
 var alive := true
 var age := 0.0
 var repairing := false
@@ -22,7 +23,7 @@ var blocked := {}                    ## unit kind -> tiles this building closes
 
 
 func max_hp() -> float:
-	return def.hp
+	return full
 
 
 func rect() -> Rect2i:

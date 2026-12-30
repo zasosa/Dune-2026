@@ -67,14 +67,22 @@ func _draw_site() -> void:
 		_check_again = 0.4
 		_why = game.world.why_not(game.placing, game.me, cell)
 	var ok := _why == ""
-	var foot: Vector2i = Catalog.BUILDINGS[game.placing].foot
+	var foot: Vector2i = Catalog.info(game.placing).foot
+	var slab := Catalog.SLABS.has(game.placing)
+	var part := 1.0 if slab else game.world.coverage(game.placing, game.me, cell)
+	var amber := ok and part < 1.0
+	var core := Rect2i(cell, foot) if slab else World.core_of(game.placing, cell)
 	for y in foot.y:
 		for x in foot.x:
 			var c := cell + Vector2i(x, y)
 			var good := ok or (game.world.tile_buildable(c) and _why != "Build on solid rock" and not game.world.taken.has(c))
-			draw_colored_polygon(_diamond(Rect2i(c, Vector2i.ONE), 2.0), Color(0.45, 1, 0.45, 0.35) if good else Color(1, 0.25, 0.2, 0.45))
-	BuildingView.ghost(self, game.me.house, game.placing, cell, Color(0.8, 1.0, 0.8, 0.75) if ok else Color(1.0, 0.45, 0.4, 0.6))
-	_foot(Rect2i(cell, foot), Color(0.6, 1, 0.55) if ok else Color(1, 0.35, 0.3), 2.5)
+			var bare: bool = amber and core.has_point(c) and game.world.concrete.get(c) != game.me
+			draw_colored_polygon(_diamond(Rect2i(c, Vector2i.ONE), 2.0), Color(1, 0.72, 0.15, 0.55) if good and bare else (Color(0.45, 1, 0.45, 0.35) if good else Color(1, 0.25, 0.2, 0.45)))
+	if not slab:
+		BuildingView.ghost(self, game.me.house, game.placing, cell, Color(1.0, 0.86, 0.5, 0.75) if amber else (Color(0.8, 1.0, 0.8, 0.75) if ok else Color(1.0, 0.45, 0.4, 0.6)))
+	_foot(Rect2i(cell, foot), Color(1, 0.76, 0.25) if amber else (Color(0.6, 1, 0.55) if ok else Color(1, 0.35, 0.3)), 2.5)
+	if amber:
+		_text(Iso.to_screen(Vector2(cell) + Vector2(foot)) + Vector2(0, 26), "Starts with %d%% health, not fully on concrete" % roundi(50 + 50 * part), Color(1, 0.85, 0.5))
 	if not ok:
 		_text(Iso.to_screen(Vector2(cell) + Vector2(foot)) + Vector2(0, 26), _why, Color(1, 0.75, 0.65))
 

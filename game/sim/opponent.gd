@@ -13,12 +13,15 @@ var world: World
 var side: Side
 var level: Dictionary
 var think := 0.0
+var yard_think := 0.0
 var next_wave := 0.0
 var wave := 0
 var defend_at := Vector2.ZERO
 var alarm := 0.0
 var stuck_on := 0
 var search := {}                       ## the hunt for a building site, spread over many moments
+var site := {}                         ## {kind, cell, laid}: chosen place that is being paved
+var slab_at := Vector2i(-1, -1)
 var skip := {}                         ## kind: time until which it is not tried again for lack of room
 
 
@@ -43,10 +46,13 @@ func step(dt: float) -> void:
 		return
 	if not search.is_empty() and not search.done:
 		_search_on()
+	yard_think -= dt
+	if yard_think <= 0.0:                # the yard has many small jobs when it paves, so it is looked after more often
+		yard_think = 0.25
+		_build()
 	if think > 0.0:
 		return
 	think = 1.0
-	_build()
 	_train()
 	_fight()
 	for b in world.buildings:
@@ -62,7 +68,18 @@ func _build() -> void:
 	var line: Array = side.lines["yard"]
 	if not line.is_empty():
 		if line[0].ready:
-			if search.is_empty():
+			if Catalog.SLABS.has(line[0].kind):
+				if not world.place(side, slab_at):
+					world.cancel(side, line[0].kind)
+			elif site.get("kind", "") == line[0].kind:
+				if world.place(side, site.cell):
+					site = {}
+				elif world.why_not(line[0].kind, side, site.cell) != "Units are in the way" or world.time > site.until:
+					site = {}
+				elif world.time > site.get("asked", 0.0):
+					site.asked = world.time + 3.0
+					world.clear_site(side, line[0].kind, site.cell)
+			elif search.is_empty():
 				_search(line[0].kind)
 			elif search.done:
 				var at: Vector2i = search.found
@@ -77,15 +94,69 @@ func _build() -> void:
 						stuck_on = 0
 		return
 	if side.low_power() and world.missing(side, "power").is_empty() and skip.get("power", 0.0) < world.time:
-		world.start(side, "power")
+		_begin("power")
 		return
 	var want := {}
 	for kind: String in PLAN:
 		want[kind] = want.get(kind, 0) + 1
 		if _count(kind) < want[kind] and skip.get(kind, 0.0) < world.time:
 			if world.missing(side, kind).is_empty():
-				world.start(side, kind)
+				_begin(kind)
 			return
+
+
+## Houses that pave choose the place first, lay concrete there and only then start the building.
+func _begin(kind: String) -> void:
+	if not Catalog.paves(side.house):
+		world.start(side, kind)
+		return
+	if site.get("kind", "") != kind:
+		if search.is_empty() or search.kind != kind:
+			_search(kind)
+		elif search.done:
+			var at: Vector2i = search.found
+			search = {}
+			if at.x >= 0:
+				stuck_on = 0
+				site = {kind = kind, cell = at, laid = 0, until = world.time + 120.0}
+			else:
+				stuck_on += 1
+				if stuck_on > 5:
+					skip[kind] = world.time + 90.0
+					stuck_on = 0
+		return
+	if site.laid < 9:
+		var next := _next_slab(kind, site.cell)
+		if next.x >= 0:
+			slab_at = next
+			site.laid += 1
+			world.start(side, "slab1" if kind == "rocket_post" and World.core_of(kind, site.cell).has_point(next) else "slab2")
+			return
+	if world._touches_base(side, Rect2i(site.cell, Catalog.BUILDINGS[kind].foot)):
+		world.start(side, kind)
+		site.until = world.time + 45.0
+	else:
+		skip[kind] = world.time + 30.0
+		site = {}
+
+
+## The slab that covers most of the site, or else one that brings the concrete closer to it.
+func _next_slab(kind: String, cell: Vector2i) -> Vector2i:
+	var core := World.core_of(kind, cell)
+	var open := World.tiles_of(core).filter(func(c): return world.concrete.get(c) != side)
+	if open.is_empty():
+		return Vector2i(-1, -1)
+	if kind == "rocket_post" and world.why_not("slab1", side, cell) == "":
+		return cell
+	var best := Vector2i(-1, -1)
+	var best_score := -INF
+	for c in World.tiles_of(core.grow(7)):
+		var covers := open.filter(func(o): return Rect2i(c, Vector2i(2, 2)).has_point(o)).size()
+		var score := covers * 100.0 - (Vector2(c) + Vector2.ONE).distance_to(core.get_center())
+		if score > best_score and world.why_not("slab2", side, c) == "":
+			best = c
+			best_score = score
+	return best
 
 
 ## Finds a building site at once. During a battle the same search runs in small portions instead.
@@ -122,28 +193,30 @@ func _search_on() -> void:
 				return
 			var c: Vector2i = search.tries[search.next]
 			search.next += 1
-			if world.why_not(search.kind, side, c, false) == "":
+			if world.why_not(search.kind, side, c, false, false) == "":
 				search.good.append(c)
 		return
 	if search.next >= search.good.size():
 		search.done = true
 		return
-	var site: Vector2i = search.good[search.next]
+	var at: Vector2i = search.good[search.next]
 	search.next += 1
-	if world.why_not(search.kind, side, site) == "":
-		search.found = site
+	if world.why_not(search.kind, side, at, true, false) == "":
+		search.found = at
 		search.done = true
 
 
 func _train() -> void:
 	var mine := world.units.filter(func(u): return u.side == side)
 	var harvesters := mine.filter(func(u): return u.kind == "harvester").size() + side.count("harvester")
+	# with a few defenders at home, an unpaid building comes before more soldiers
+	var saving: bool = mine.size() >= 8 and alarm <= 0.0 and not side.lines["yard"].is_empty() and side.lines["yard"][0].waiting
 	if side.lines["works"].size() < 1:
 		if harvesters < 2 * _count("refinery") and _count("refinery") > 0:
 			world.start(side, "harvester")
-		elif mine.size() < 34:
+		elif mine.size() < 34 and not saving:
 			world.start(side, ["tank", "tank", "buggy", "tank", "launcher"][world.rng.randi() % 5])
-	if side.lines["barracks"].size() < 1 and mine.size() < 30 and side.credits > 250:
+	if side.lines["barracks"].size() < 1 and mine.size() < 30 and side.credits > 250 and not saving:
 		world.start(side, ["rifleman", "rifleman", "rocketeer"][world.rng.randi() % 3])
 
 

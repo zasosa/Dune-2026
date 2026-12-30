@@ -10,7 +10,7 @@ var map: Dictionary
 func _initialize() -> void:
 	map = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/twin_plateaus.json"))
 	var only := OS.get_cmdline_user_args()
-	for name in ["names", "crossing", "placement", "economy", "crowded", "production", "battle", "large"]:
+	for name in ["names", "concrete", "crossing", "placement", "economy", "crowded", "production", "battle", "large"]:
 		if only.is_empty() or name in only:
 			var t := Time.get_ticks_msec()
 			var problem: String = call("test_" + name)
@@ -89,15 +89,15 @@ static func _pixels_touch(u: Unit, b: Building) -> bool:
 
 
 func test_names() -> String:
-	for kind: String in Catalog.BUILD_MENU + Catalog.UNIT_MENU:
+	for kind: String in Catalog.BUILD_MENU + Catalog.UNIT_MENU + Catalog.SLAB_MENU:
 		var d := Catalog.info(kind)
 		if d.name.strip_edges() == "" or d.name.contains("_") or d.text == "" or d.cost <= 0:
 			return kind
 		for h in Catalog.HOUSES:
-			if not ResourceLoader.exists("res://art/icons/%s_%s.png" % [h, kind]):
+			if (Catalog.paves(h) or not Catalog.SLABS.has(kind)) and not ResourceLoader.exists("res://art/icons/%s_%s.png" % [h, kind]):
 				return "no picture for " + kind
 	var seen := {}
-	for kind in Catalog.BUILDINGS.keys() + Catalog.UNITS.keys():
+	for kind in Catalog.BUILDINGS.keys() + Catalog.UNITS.keys() + Catalog.SLABS.keys():
 		if seen.has(Catalog.title(kind)):
 			return "two things are called " + Catalog.title(kind)
 		seen[Catalog.title(kind)] = true
@@ -163,6 +163,44 @@ func test_placement() -> String:
 		return "built on sand"
 	if not w.why_not("power", side, w.buildings[0].cell + Vector2i(3, 0)).begins_with("Too close"):
 		return "built wall to wall"
+	return "pass"
+
+
+## The concrete rules: starting health by coverage, exit rows, edges, the desert house and what stays behind.
+func test_concrete() -> String:
+	var w := world()                                    # Tiraun does not pave, Karvoss does
+	var t := w.sides[0]
+	var k := w.sides[1]
+	var yard: Building = w.buildings[1]
+	if yard.hp != 3000 or w.concrete.size() != 9:
+		return "the first yard is not on concrete"
+	if w.start(t, "slab2"):
+		return "Tiraun can order concrete"
+	if w.start(k, "slab3"):
+		return "3x3 without the upgrade"
+	w.units.clear()
+	var at := yard.cell + Vector2i(-2, 0)
+	if w.why_not("slab2", k, at) != "" or w.why_not("slab2", k, at + Vector2i(-1, 0)) == "" or w.why_not("slab2", k, yard.cell) == "":
+		return "concrete edge rule"
+	if w.why_not("slab2", k, at + Vector2i(0, -2)) == "":
+		return "concrete touches only at a corner"
+	for n in 5:                                         # a power plant on 0 to 4 paved tiles
+		var c := Vector2i(20, 20)
+		w.concrete.clear()
+		for i in n:
+			w.concrete[c + Vector2i(i % 2, int(i / 2.0))] = k
+		var b := w.add_building("power", k, c)
+		if b.hp != roundf(800 * (0.5 + 0.125 * n)) or k.made != roundi(100 * b.hp / 800.0):
+			return "plant on %d tiles has %d health and makes %d" % [n, b.hp, k.made]
+		w.remove_building(b)
+		if w.concrete.size() != n:
+			return "concrete went with the building"
+	w.concrete.clear()
+	w._pave(k, Rect2i(20, 20, 3, 2))
+	if w.coverage("works", k, Vector2i(20, 20)) != 1.0 or w.coverage("yard", k, Vector2i(20, 20)) >= 1.0:
+		return "the exit row"
+	if w.coverage("works", t, Vector2i(20, 20)) != 1.0 or w.buildings[0].hp != 3200:
+		return "Tiraun starts damaged"
 	return "pass"
 
 
@@ -314,11 +352,13 @@ func test_large() -> String:
 func large(m: Dictionary, places: Array) -> String:
 	var w := World.new()
 	w.setup(m, ["t", "k", "i", "v"], 2000.0, 3, places)
+	var built := [["yard"], ["yard"], ["yard"], ["yard"]]        # also what was lost again in battle
+	w.building_added.connect(func(b): built[b.side.index].append(b.kind))
 	var players: Array[Opponent] = []
 	for s in w.sides:
 		var p := Opponent.new()
 		p.setup(w, s, "normal")
-		p.next_wave = 260.0
+		p.next_wave = 362.0                # no raids before the bases are checked
 		players.append(p)
 	for i in 4:
 		var way: Array[Vector2i] = w.navs["harvester"].path(w.buildings[i].door, w.buildings[(i + 1) % 4].door)
@@ -337,12 +377,15 @@ func large(m: Dictionary, places: Array) -> String:
 			var o := overlap(w)
 			if o != "":
 				return "%s after %.0f s" % [o, w.time]
-		if i == int(300 / DT):
+		if i == int(300 / DT) or i == int(360 / DT):
 			for s in w.sides:
-				var kinds := w.buildings.filter(func(b): return b.side == s).map(func(b): return b.kind)
-				if not ("refinery" in kinds and "works" in kinds and "radar" in kinds):
+				var kinds: Array = built[s.index]
+				if not ("refinery" in kinds and "works" in kinds and (i < int(360 / DT) or "radar" in kinds)):
 					return "start %d has only %s" % [places[s.index], kinds]
 				if s.stats.mined < 1400:
 					return "start %d earned only %d" % [places[s.index], s.stats.mined]
+	for s in w.sides:
+		if Catalog.paves(s.house) and w.concrete.values().count(s) < 20:
+			return "%s paved only %d tiles" % [s.house, w.concrete.values().count(s)]
 	print("     %s %s: income %s, %d units, %.1f ms a step, slowest %.0f ms" % [m.title, places, w.sides.map(func(s): return int(s.stats.mined)), w.units.size(), (Time.get_ticks_msec() - began) / (420 / DT), slowest / 1000.0])
 	return "pass"

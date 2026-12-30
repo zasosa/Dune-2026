@@ -1,6 +1,7 @@
 class_name Catalog
 ## Every building, unit and house in one place. Menus read names and prices only from here.
-## Prices, power and hit points follow Dune II (see README); names and art are Sunrift's own.
+## Prices and power follow Dune II, building health and the concrete rules follow the project's concrete spec,
+## slab prices follow Dune 2000. Names and art are Sunrift's own.
 
 const HOUSES := {
 	"t": {name = "Tiraun", color = Color("3fb9b4"), motto = "Stone, wind and patience", text = "Cliff dwellers of the high desert. Their halls are cut from sandstone and shaded with teal cloth."},
@@ -11,14 +12,24 @@ const HOUSES := {
 
 ## foot = footprint in tiles (down-right, down-left). power: above 0 is made, below 0 is used.
 const BUILDINGS := {
-	"yard": {name = "Construction Yard", text = "Puts up all other buildings.", cost = 0, time = 0.0, hp = 1200, power = 0, foot = Vector2i(3, 3), needs = []},
-	"power": {name = "Power Plant", text = "Makes 100 power. Without power, work slows down and radar and rocket posts stop.", cost = 300, time = 9.0, hp = 500, power = 100, foot = Vector2i(2, 2), needs = ["yard"]},
-	"refinery": {name = "Ember Refinery", text = "Turns ember into credits. Comes with one harvester.", cost = 400, time = 14.0, hp = 1100, power = -30, foot = Vector2i(3, 3), needs = ["power"]},
-	"barracks": {name = "Barracks", text = "Trains riflemen and rocket troopers.", cost = 300, time = 11.0, hp = 700, power = -10, foot = Vector2i(2, 2), needs = ["power"]},
-	"works": {name = "Vehicle Works", text = "Builds buggies, tanks, launchers and harvesters.", cost = 600, time = 16.0, hp = 900, power = -20, foot = Vector2i(3, 3), needs = ["refinery"]},
-	"radar": {name = "Radar Post", text = "Shows the battle map while there is enough power.", cost = 400, time = 13.0, hp = 700, power = -30, foot = Vector2i(2, 2), needs = ["refinery"]},
-	"rocket_post": {name = "Rocket Post", text = "Fires rockets at enemies in range. Needs power.", cost = 250, time = 10.0, hp = 500, power = -25, foot = Vector2i(1, 1), needs = ["radar"], damage = 34, reload = 2.6, reach = 7.5, shot = "rocket"},
+	"yard": {name = "Construction Yard", text = "Puts up all other buildings.", cost = 0, time = 0.0, hp = 3000, power = 0, foot = Vector2i(3, 3), needs = []},
+	"power": {name = "Power Plant", text = "Makes 100 power, less when damaged. Without power, work slows down and radar and rocket posts stop.", cost = 300, time = 9.0, hp = 800, power = 100, foot = Vector2i(2, 2), needs = ["yard"]},
+	"refinery": {name = "Ember Refinery", text = "Turns ember into credits. Comes with one harvester.", cost = 400, time = 14.0, hp = 1600, power = -30, foot = Vector2i(3, 3), needs = ["power"], exit_rows = 1},
+	"barracks": {name = "Barracks", text = "Trains riflemen and rocket troopers.", cost = 300, time = 11.0, hp = 1100, power = -10, foot = Vector2i(2, 2), needs = ["power"]},
+	"works": {name = "Vehicle Works", text = "Builds buggies, tanks, launchers and harvesters.", cost = 600, time = 16.0, hp = 1800, power = -20, foot = Vector2i(3, 3), needs = ["refinery"], exit_rows = 1},
+	"radar": {name = "Radar Post", text = "Shows the battle map while there is enough power.", cost = 400, time = 13.0, hp = 1100, power = -30, foot = Vector2i(2, 2), needs = ["refinery"]},
+	"rocket_post": {name = "Rocket Post", text = "Fires rockets at enemies in range. Needs power.", cost = 250, time = 10.0, hp = 600, power = -25, foot = Vector2i(1, 1), needs = ["radar"], damage = 34, reload = 2.6, reach = 7.5, shot = "rocket"},
 }
+
+## Concrete. A building that is not fully on it starts damaged. Anyone but the desert house can lay it.
+const SLABS := {
+	"slab1": {name = "Concrete 1x1", short = "1x1", text = "Fills a gap or carries a Rocket Post.", cost = 5, time = 1.2, foot = Vector2i(1, 1), needs = ["yard"]},
+	"slab2": {name = "Concrete 2x2", short = "2x2", text = "Buildings on full concrete start with full health. Without it they start with half.", cost = 20, time = 2.2, foot = Vector2i(2, 2), needs = ["yard"]},
+	"slab3": {name = "Concrete 3x3", short = "3x3", text = "Paves nine tiles at once.", cost = 50, time = 3.4, foot = Vector2i(3, 3), needs = ["yard", "upgrade"]},
+	"upgrade": {name = "Yard Upgrade", short = "Upgrade", text = "Teaches the Construction Yard to lay 3x3 concrete.", cost = 400, time = 12.0, foot = Vector2i.ZERO, needs = ["yard"]},
+}
+const NO_CONCRETE := ["t"]                   ## builds straight on rock at full health
+const YARD_HP := {"t": 3200}
 
 const UNITS := {
 	"rifleman": {name = "Rifleman", text = "Cheap soldier. Good against other soldiers.", cost = 60, time = 4.0, hp = 60, speed = 1.35, turn = 14.0, damage = 7, reload = 0.9, reach = 3.2, sight = 6.0, shot = "bullet", from = "barracks", needs = ["barracks"], foot = true, turret = false},
@@ -30,6 +41,7 @@ const UNITS := {
 }
 
 const BUILD_MENU := ["power", "refinery", "barracks", "works", "radar", "rocket_post"]
+const SLAB_MENU := ["slab1", "slab2", "slab3", "upgrade"]
 const UNIT_MENU := ["rifleman", "rocketeer", "buggy", "tank", "launcher", "harvester"]
 
 ## How much of the damage arrives: soldiers, vehicles, buildings.
@@ -42,7 +54,20 @@ const UNLOAD_PER_SECOND := 16.0
 
 
 static func info(kind: String) -> Dictionary:
-	return BUILDINGS[kind] if BUILDINGS.has(kind) else UNITS[kind]
+	return BUILDINGS[kind] if BUILDINGS.has(kind) else (SLABS[kind] if SLABS.has(kind) else UNITS[kind])
+
+
+## Work of the Construction Yard: buildings, concrete and its upgrade.
+static func by_yard(kind: String) -> bool:
+	return BUILDINGS.has(kind) or SLABS.has(kind)
+
+
+static func paves(house: String) -> bool:
+	return not house in NO_CONCRETE
+
+
+static func full_health(house: String, kind: String) -> float:
+	return YARD_HP.get(house, BUILDINGS[kind].hp) if kind == "yard" else BUILDINGS[kind].hp
 
 
 static func title(kind: String) -> String:

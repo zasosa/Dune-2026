@@ -72,8 +72,13 @@ func _ready() -> void:
 			c.dropped.connect(game.unpick)
 			c.hovered.connect(func(k): over_kind = k)
 			g.add_child(c)
-		v.add_child(g)
-		pages[t[0]] = g
+		var page := VBoxContainer.new()
+		page.add_theme_constant_override("separation", 6)
+		page.add_child(g)
+		if t[0] == "buildings" and Catalog.paves(game.me.house):
+			page.add_child(_slabs())
+		v.add_child(page)
+		pages[t[0]] = page
 	var about := VBoxContainer.new()
 	about.add_theme_constant_override("separation", 0)
 	about.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -100,6 +105,20 @@ func _ready() -> void:
 	root.add_child(clock)
 	open_tab("buildings")
 	_shown = game.me.credits
+
+
+func _slabs() -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	for kind: String in Catalog.SLAB_MENU:
+		var c := BuildCard.new()
+		c.setup(kind, game.me, game.world)
+		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		c.picked.connect(game.pick)
+		c.dropped.connect(game.unpick)
+		c.hovered.connect(func(k): over_kind = k)
+		row.add_child(c)
+	return row
 
 
 func open_tab(which: String) -> void:

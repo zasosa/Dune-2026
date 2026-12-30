@@ -15,6 +15,7 @@ signal notice(side: Side, text: String, sound: String)
 signal under_attack(side: Side, where: Vector2)
 signal finished(winner: Side)
 signal defeated(side: Side)
+signal paved
 
 var map: Dictionary
 var size := 0
@@ -32,6 +33,7 @@ var time := 0.0
 var over := false
 var rng := RandomNumberGenerator.new()
 var _ids := 0
+var concrete := {}                    ## tile -> side that laid it. It stays when buildings go.
 var _roads: Array[Rect2] = []
 
 
@@ -68,6 +70,9 @@ func setup(map_data: Dictionary, houses: Array, start_credits: float, seed_value
 		var at := Vector2i(int(place[0]), int(place[1]))
 		var yard := add_building("yard", side, at)
 		yard.age = 99.0
+		if Catalog.paves(side.house):         # the first yard comes on finished concrete
+			_pave(side, yard.rect())
+		yard.hp = yard.max_hp()
 		for k in ["tank", "tank", "rifleman", "rifleman", "rifleman"]:
 			var spot := free_cell(k, yard.door)
 			if spot.x >= 0:
@@ -531,7 +536,10 @@ func tile_buildable(c: Vector2i) -> bool:
 
 
 ## Empty text if the building may stand here, otherwise the reason in plain words.
-func why_not(kind: String, side: Side, cell: Vector2i, thorough := true) -> String:
+## With `reach` false the building need not touch the base yet: the computer paves its way there first.
+func why_not(kind: String, side: Side, cell: Vector2i, thorough := true, reach := true) -> String:
+	if Catalog.SLABS.has(kind):
+		return _why_no_slab(kind, side, cell)
 	var foot: Vector2i = Catalog.BUILDINGS[kind].foot
 	for y in foot.y:
 		for x in foot.x:
@@ -547,7 +555,10 @@ func why_not(kind: String, side: Side, cell: Vector2i, thorough := true) -> Stri
 			return "Too close to %s" % b.def.name
 		if b.side == side and b.rect().grow(5).intersects(me):
 			near = true
-	if not near and buildings.any(func(b): return b.side == side):
+	if reach and Catalog.paves(side.house) and buildings.any(func(b): return b.side == side):
+		if not _touches_base(side, me):
+			return "Lay concrete up to here first"
+	elif not near and buildings.any(func(b): return b.side == side):
 		return "Too far from your base"
 	var at := Iso.to_screen(Vector2(cell))
 	var strips := _moved(Art.outline(side.house, kind), at)
@@ -569,6 +580,96 @@ func why_not(kind: String, side: Side, cell: Vector2i, thorough := true) -> Stri
 		if u.claim.intersects(bounds) and _hits(u.claim, strips):
 			return "Units are in the way"
 	return ""
+
+
+## Asks parked friends to leave a building site.
+func clear_site(side: Side, kind: String, cell: Vector2i) -> void:
+	var area: Array[Rect2] = [Art.bounds(_moved(Art.outline(side.house, kind), Iso.to_screen(Vector2(cell))))]
+	for u in claims_hit(area[0]):
+		if u.side == side and u.parked() and u.order != Unit.Order.HARVEST:
+			var to := free_cell(u.kind, u.cell, u, area, 14, false, u.cell)
+			if to.x >= 0:
+				u.order = Unit.Order.MOVE
+				send(u, to)
+
+
+## Concrete may lie under units but not on tiles in use, and has to touch the base edge to edge.
+func _why_no_slab(kind: String, side: Side, cell: Vector2i) -> String:
+	var me := Rect2i(cell, Catalog.SLABS[kind].foot)
+	var fresh := false
+	for y in range(me.position.y, me.end.y):
+		for x in range(me.position.x, me.end.x):
+			var c := Vector2i(x, y)
+			if not tile_buildable(c):
+				return "Concrete needs solid rock"
+			if spires.has(c):
+				return "A rock needle is in the way"
+			if taken.has(c):
+				return "%s is in the way" % taken[c].def.name
+			if concrete.has(c) and concrete[c] != side:
+				return "Another house has paved this"
+			fresh = fresh or not concrete.has(c)
+	if not fresh:
+		return "Already paved"
+	for c in edge_of(me):
+		if concrete.get(c) == side or (taken.has(c) and taken[c].side == side):
+			return ""
+	for c: Vector2i in tiles_of(me):
+		if concrete.get(c) == side:
+			return ""
+	return "Concrete must touch your base"
+
+
+static func tiles_of(r: Rect2i) -> Array[Vector2i]:
+	var list: Array[Vector2i] = []
+	for y in range(r.position.y, r.end.y):
+		for x in range(r.position.x, r.end.x):
+			list.append(Vector2i(x, y))
+	return list
+
+
+## Tiles that share an edge with the rectangle.
+static func edge_of(r: Rect2i) -> Array[Vector2i]:
+	var list: Array[Vector2i] = []
+	for x in range(r.position.x, r.end.x):
+		list.append(Vector2i(x, r.position.y - 1))
+		list.append(Vector2i(x, r.end.y))
+	for y in range(r.position.y, r.end.y):
+		list.append(Vector2i(r.position.x - 1, y))
+		list.append(Vector2i(r.end.x, y))
+	return list
+
+
+## On or beside own concrete, or across one free street tile from an own building.
+func _touches_base(side: Side, me: Rect2i) -> bool:
+	for c in tiles_of(me) + edge_of(me):
+		if concrete.get(c) == side:
+			return true
+	return buildings.any(func(b): return b.side == side and (b.rect().grow_individual(2, 0, 2, 0).intersects(me) or b.rect().grow_individual(0, 2, 0, 2).intersects(me)))
+
+
+## Tiles that must be paved for full health. The row in front of a gate does not count.
+static func core_of(kind: String, cell: Vector2i) -> Rect2i:
+	var d: Dictionary = Catalog.BUILDINGS[kind]
+	return Rect2i(cell, d.foot - Vector2i(0, d.get("exit_rows", 0)))
+
+
+## Share of the core that lies on own concrete, 0 to 1.
+func coverage(kind: String, side: Side, cell: Vector2i) -> float:
+	if not Catalog.paves(side.house):
+		return 1.0
+	var core := tiles_of(core_of(kind, cell))
+	return core.filter(func(c): return concrete.get(c) == side).size() / float(core.size())
+
+
+static func starting_health(full: float, covered: float) -> float:
+	return roundf(full * (0.5 + 0.5 * covered))
+
+
+func _pave(side: Side, r: Rect2i) -> void:
+	for c in tiles_of(r):
+		concrete[c] = side
+	paved.emit()
 
 
 ## Checks that harvesters can still reach every door and the open desert.
@@ -658,7 +759,8 @@ func add_building(kind: String, side: Side, cell: Vector2i) -> Building:
 	b.side = side
 	b.def = Catalog.BUILDINGS[kind]
 	b.cell = cell
-	b.hp = b.def.hp
+	b.full = Catalog.full_health(side.house, kind)
+	b.hp = starting_health(b.full, coverage(kind, side, cell))
 	b.strips = _moved(Art.outline(side.house, kind), Iso.to_screen(Vector2(cell)))
 	b.bounds = Art.bounds(b.strips)
 	var own: Array[Vector2i] = []
@@ -712,14 +814,15 @@ func sell(b: Building) -> void:
 
 
 func _count_power(side: Side) -> void:
-	side.made = 0
+	var made := 0.0
 	side.used = 0
 	for b in buildings:
 		if b.side == side:
 			if b.def.power > 0:
-				side.made += b.def.power
+				made += b.def.power * b.hp / b.max_hp()       # damaged plants give less
 			else:
 				side.used -= b.def.power
+	side.made = roundi(made)
 
 
 func has(side: Side, kind: String) -> bool:
@@ -729,7 +832,7 @@ func has(side: Side, kind: String) -> bool:
 func missing(side: Side, kind: String) -> Array[String]:
 	var list: Array[String] = []
 	for n: String in Catalog.info(kind).needs:
-		if not has(side, n):
+		if not (side.upgraded if n == "upgrade" else has(side, n)):
 			list.append(n)
 	return list
 
@@ -739,8 +842,10 @@ func missing(side: Side, kind: String) -> Array[String]:
 func start(side: Side, kind: String) -> bool:
 	if not missing(side, kind).is_empty():
 		return false
+	if Catalog.SLABS.has(kind) and (not Catalog.paves(side.house) or (kind == "upgrade" and side.upgraded)):
+		return false
 	var line: Array = side.lines[side.line_of(kind)]
-	if Catalog.BUILDINGS.has(kind):
+	if Catalog.by_yard(kind):
 		if not line.is_empty():
 			return false
 	elif line.size() >= 12:
@@ -758,12 +863,17 @@ func cancel(side: Side, kind: String) -> void:
 			return
 
 
-func place(side: Side, cell: Vector2i) -> Building:
+## Puts down what the yard has finished: concrete or a building.
+func place(side: Side, cell: Vector2i) -> bool:
 	var line: Array = side.lines["yard"]
 	if line.is_empty() or not line[0].ready or why_not(line[0].kind, side, cell) != "":
-		return null
+		return false
 	var job: Dictionary = line.pop_front()
-	return add_building(job.kind, side, cell)
+	if Catalog.SLABS.has(job.kind):
+		_pave(side, Rect2i(cell, Catalog.SLABS[job.kind].foot))
+	else:
+		add_building(job.kind, side, cell)
+	return true
 
 
 func _produce(side: Side, dt: float) -> void:
@@ -795,7 +905,11 @@ func _produce(side: Side, dt: float) -> void:
 		job.progress += step
 		if job.progress >= 0.9999:
 			job.ready = true
-			if from == "yard":
+			if job.kind == "upgrade":
+				side.upgraded = true
+				line.pop_front()
+				notice.emit(side, "Construction Yard upgraded", "creditup")
+			elif from == "yard":
 				notice.emit(side, "%s ready to place" % def.name, "creditup")
 
 
@@ -1150,6 +1264,7 @@ func _check_end() -> void:
 func step(dt: float) -> void:
 	time += dt
 	for s in sides:
+		_count_power(s)
 		_produce(s, dt)
 	for b: Building in buildings.duplicate():
 		b.age += dt

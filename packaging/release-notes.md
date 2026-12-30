@@ -1,4 +1,6 @@
-Six large skirmish maps for up to four houses: Crimson Rift, Governor's Valley, Six Citadels, The Long Erg, The Burial Ring and Throne Basin. The small map Twin Plateaus is still there.
+Concrete foundations. Karvoss, Ixemar and Veydran lay slabs of 1x1, 2x2 and, after a Yard Upgrade, 3x3 tiles. A building on full concrete starts with full health, one without starts with half. The preview is green, amber or red. Tiraun builds straight on rock at full health.
+
+Also six large skirmish maps for up to four houses.
 
 - **Mac:** open the `.dmg` and drag Sunrift into Applications. The app is not signed with a paid Apple certificate, so the first time go to System Settings > Privacy & Security and press **Open Anyway**.
 - **Windows:** run the `setup.exe`. If SmartScreen appears, choose More info, then Run anyway.

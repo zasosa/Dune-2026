@@ -113,6 +113,9 @@ func _ready() -> void:
 	field.setup(world)
 	add_child(field)
 	move_child(field, 1)
+	var floor_ := Concrete.new()
+	floor_.setup(world)
+	add_child(floor_)
 	for c: Vector2i in world.spires:
 		var s := Sprite2D.new()
 		s.texture = Art.texture("effects/spire%d" % world.spires[c])
@@ -272,7 +275,7 @@ func mouse_tile() -> Vector2i:
 
 
 func placing_cell() -> Vector2i:
-	var foot: Vector2i = Catalog.BUILDINGS[placing].foot
+	var foot: Vector2i = Catalog.info(placing).foot
 	return Vector2i((Iso.to_grid(get_global_mouse_position()) - Vector2(foot) / 2.0).round())
 
 
@@ -476,7 +479,7 @@ func _try_place() -> void:
 	var cell := placing_cell()
 	var why := world.why_not(placing, me, cell)
 	if why == "Units are in the way":
-		_clear_site(cell)
+		world.clear_site(me, placing, cell)
 		site = cell
 		site_wait = 6.0
 		hud.say("Clearing the site", 2.0)
@@ -485,6 +488,8 @@ func _try_place() -> void:
 		hud.say(why, 2.5, true)
 		return
 	if world.place(me, cell):
+		if Catalog.SLABS.has(placing):
+			sound.play("buildingslam")
 		placing = ""
 
 
@@ -503,22 +508,11 @@ func _wait_for_site(dt: float) -> void:
 		hud.say("Units are in the way", 2.5, true)
 
 
-func _clear_site(cell: Vector2i) -> void:
-	var strips := World._moved(Art.outline(me.house, placing), Iso.to_screen(Vector2(cell)))
-	var area: Array[Rect2] = [Art.bounds(strips)]
-	for u in world.claims_hit(area[0]):
-		if u.side == me and u.parked() and u.order != Unit.Order.HARVEST:
-			var to := world.free_cell(u.kind, u.cell, u, area, 14, false, u.cell)
-			if to.x >= 0:
-				u.order = Unit.Order.MOVE
-				world.send(u, to)
-
-
 ## From the build menu.
 func pick(kind: String) -> void:
 	var line: Array = me.lines[me.line_of(kind)]
-	if Catalog.BUILDINGS.has(kind) and not line.is_empty():
-		if line[0].kind == kind and line[0].ready:
+	if Catalog.by_yard(kind) and not line.is_empty():
+		if line[0].kind == kind and line[0].ready and kind != "upgrade":
 			placing = kind
 			tool = ""
 			sound.play("menuclick")

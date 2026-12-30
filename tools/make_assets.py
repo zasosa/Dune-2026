@@ -1,11 +1,11 @@
 """Turns the source art into the sheets the game loads.
 
-Buildings are cut from the four faction sheets and set on the concrete slab, always inside their footprint.
+Buildings are cut from the four faction sheets, always inside their footprint; the game lays the concrete.
 Vehicles and soldiers come as frame strips; every sheet gets the box its picture can ever fill, which the
 game uses to keep pictures from covering each other.
 All sizes in catalog.json are screen pixels at zoom 1, where one map tile is 128 x 64.
 """
-import json, os, sys
+import json, os, shutil, sys
 from multiprocessing import Pool
 import numpy as np
 from PIL import Image, ImageDraw
@@ -71,14 +71,14 @@ def building(job):
     top = max(0, art.height - drop) + 4 * Q
     W, H = round((w + d) * 64 * Q), round(top + base)
     ox, oy = W / 2, top
-    im = slab(w, d, W, H, ox, oy, h == 'k')
+    im = Image.new('RGBA', (W, H)); ground = np.asarray(slab(w, d, W, H, ox, oy, h == 'k'))[..., 3] > 0      # concrete is laid by the game
     px, py = round(ox - art.width / 2), round(oy + drop - art.height)
     al = np.zeros((H, W)); a = np.asarray(art)[..., 3]
     al[py:py + a.shape[0], px:px + a.shape[1]] = a[:H - py]
     low = np.mgrid[0:H, 0:W][0] > oy + base * .30
     sh = np.zeros((H, W))
     for i in range(1, int(26 * Q)): sh = np.maximum(sh, np.roll(np.roll((al > 0) * low, i, 1), -(i // 3), 0))
-    sh = gaussian_filter(sh, 2.) * (np.asarray(im)[..., 3] > 0) * 115
+    sh = gaussian_filter(sh, 2.) * ground * 115
     im.alpha_composite(Image.fromarray(np.dstack([np.full((H, W), v) for v in (20, 10, 10)] + [sh]).astype(np.uint8), 'RGBA'))
     im.alpha_composite(art, (px, py))
     im.save(f'{OUT}/buildings/{h}_{n}.png')
@@ -160,8 +160,20 @@ def unit(job):
     return f'{h}_{n}', d
 
 
+def concrete():
+    """Finished pictures: single concrete tiles, sand patches for the house without concrete, and their icons."""
+    for d in ('concrete', 'sand'): os.makedirs(f'{OUT}/{d}', exist_ok=True)
+    for n in ('tan', 'dark'):
+        for i in range(1, 10): shutil.copy(f'{SRC}/concrete/{n}_{i}.png', f'{OUT}/concrete/')
+    for i in (1, 2, 3): shutil.copy(f'{SRC}/sand/patch_{i}x{i}.png', f'{OUT}/sand/')
+    for h in 'kiv':
+        for i in (1, 2, 3): shutil.copy(f'{SRC}/concrete/slab_{"dark" if h == "k" else "tan"}_{i}x{i}.png', f'{OUT}/icons/{h}_slab{i}.png')
+        icon(lift(h, 0, 0), h, 'upgrade')
+
+
 def main():
     for d in ('buildings', 'units', 'icons', 'effects'): os.makedirs(f'{OUT}/{d}', exist_ok=True)
+    concrete()
     with Pool(4) as p:
         b = p.map_async(building, [(h, n) for h in HOUSES for n in BUILDINGS]); u = p.map_async(unit, [(h, n) for h in HOUSES for n in [*VEHICLES, *SOLDIERS]])
         cat = dict(buildings=dict(b.get()), units=dict(u.get()), effects={}, spires={})

@@ -1,0 +1,29 @@
+class_name Concrete
+extends Node2D
+## Concrete slabs, one flat picture per tile, on the ground below everything else, and the drifted sand
+## around buildings of the house that does not pave.
+
+const COUNT := 9
+var world: World
+
+
+func setup(w: World) -> void:
+	world = w
+	z_index = -95
+	world.paved.connect(queue_redraw)
+	world.building_added.connect(func(_b): queue_redraw())
+	world.building_removed.connect(func(_b, _s): queue_redraw())
+
+
+static func tile(house: String, c: Vector2i) -> Texture2D:
+	return Art.texture("concrete/%s_%d" % ["dark" if house == "k" else "tan", 1 + posmod(c.x * 5 + c.y * 7 + c.x * c.y * 3, COUNT)])
+
+
+func _draw() -> void:
+	for c: Vector2i in world.concrete:
+		var t := tile(world.concrete[c].house, c)
+		draw_texture_rect(t, Rect2(Iso.center_on_screen(c) - t.get_size() / 4.0, t.get_size() / 2.0), false)
+	for b in world.buildings:
+		if not Catalog.paves(b.side.house):
+			var t := Art.texture("sand/patch_%dx%d" % [b.def.foot.x, b.def.foot.y])
+			draw_texture_rect(t, Rect2(Iso.to_screen(b.middle()) - t.get_size() / 4.0, t.get_size() / 2.0), false)

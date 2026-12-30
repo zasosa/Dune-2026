@@ -6,6 +6,7 @@ var index := 0
 var house := "t"
 var human := false
 var beaten := false
+var upgraded := false                 ## the yard can lay 3x3 concrete
 var credits := 0.0
 var made := 0
 var used := 0
@@ -21,7 +22,7 @@ func low_power() -> bool:
 
 
 func line_of(kind: String) -> String:
-	return "yard" if Catalog.BUILDINGS.has(kind) else Catalog.UNITS[kind].from
+	return "yard" if Catalog.by_yard(kind) else Catalog.UNITS[kind].from
 
 
 func count(kind: String) -> int:
