@@ -71,8 +71,9 @@ def final_building(h, n, path):
     sh = Image.open(f'{path}/{FINAL[n]}_shadow.png'); sh = np.asarray(sh.convert('RGBA'))[..., 3] * (np.asarray(sh.convert('L')) / 255.) if 'A' in sh.getbands() else np.asarray(sh.convert('L')).astype(float)
     os.makedirs(f'{OUT}/shadows', exist_ok=True)
     Image.fromarray(np.dstack([np.full((H, W), v) for v in (24, 10, 10)] + [sh * .5]).astype(np.uint8), 'RGBA').save(f'{OUT}/shadows/{h}_{n}.png')
-    im.save(f'{OUT}/buildings/{h}_{n}.png'); icon(im.crop(im.getbbox()), h, n)
-    c = CELL * 2; gh, gw = -(-H // c), -(-W // c); pad = np.zeros((gh * c, gw * c)); pad[:H, :W] = np.asarray(im)[..., 3] > 60
+    solid = np.asarray(Image.open(f'{path}/{FINAL[n]}_solid.png').convert('L'))     # the building without the sand at its foot
+    im.save(f'{OUT}/buildings/{h}_{n}.png'); a = np.asarray(im).copy(); a[..., 3] = np.minimum(a[..., 3], solid); icon(Image.fromarray(a, 'RGBA'), h, n)
+    c = CELL * 2; gh, gw = -(-H // c), -(-W // c); pad = np.zeros((gh * c, gw * c)); pad[:H, :W] = solid > 60
     grid = pad.reshape(gh, c, gw, c).max((1, 3)) > 0; w, dd = d['footprint']; ax, ay = d['anchor']
     return f'{h}_{n}', dict(origin=[(w - dd) * 32 - ax / 2, (w + dd) * 16 - ay / 2], scale=.5, foot=[w, dd], cell=CELL, free_rows=d['exit_rows'], shadow=True,
                             mask=[''.join('#' if v else '.' for v in r) for r in grid])
@@ -211,13 +212,19 @@ def unit(job):
 
 def concrete():
     """Finished pictures: single concrete tiles, sand patches for the house without concrete, and their icons."""
-    for d in ('concrete', 'sand'): os.makedirs(f'{OUT}/{d}', exist_ok=True)
+    for d in ('concrete', 'sand', 'marks', 'spice'): os.makedirs(f'{OUT}/{d}', exist_ok=True)
     for n in ('tan', 'dark'):
         for i in range(1, 10): shutil.copy(f'{SRC}/concrete/{n}_{i}.png', f'{OUT}/concrete/')
+        for i in (1, 2, 3): shutil.copy(f'{SRC}/concrete/{n}_cracked{i}.png', f'{OUT}/concrete/')
+    for i in range(1, 7): shutil.copy(f'{SRC}/drift/drift{i}.png', f'{OUT}/sand/')
+    for n in json.load(open(f'{SRC}/pieces/pieces.json')):
+        if n.startswith(('crater', 'scorch')): shutil.copy(f'{SRC}/pieces/{n}.png', f'{OUT}/marks/')
+    shutil.copy(f'{SRC}/spice/spice_tint.png', f'{OUT}/spice/')
     for i in (1, 2, 3): shutil.copy(f'{SRC}/sand/patch_{i}x{i}.png', f'{OUT}/sand/')
     for h in 'kiv':
         for i in (1, 2, 3): shutil.copy(f'{SRC}/concrete/slab_{"dark" if h == "k" else "tan"}_{i}x{i}.png', f'{OUT}/icons/{h}_slab{i}.png')
-        icon(lift(h, 0, 0), h, 'upgrade')
+        path = f'{SRC}/final/{HOUSES[h]}'; im = np.asarray(Image.open(path + '/yard.png').convert('RGBA')).copy(); im[..., 3] = np.minimum(im[..., 3], np.asarray(Image.open(path + '/yard_solid.png').convert('L')))
+        icon(Image.fromarray(im, 'RGBA'), h, 'upgrade')
 
 
 def main():
@@ -229,9 +236,9 @@ def main():
     for n in 'booml booms puff dust smoke flash shell rocket'.split():
         fr = frames(f'{SRC}/sprites/{n}.png')
         H, W = fr.shape[1:3]; m = pack(fr, (0, 0, W, H), 8, f'{OUT}/effects/{n}.png'); del m['corner']; m['frames'] = len(fr); cat['effects'][n] = m
-    for i in (1, 2, 3):
-        fr = frames(f'{SRC}/sprites/spire0{i}.png')[0]; Image.fromarray(fr, 'RGBA').save(f'{OUT}/effects/spire{i}.png')
-        x0, y0, x1, y1 = bbox(fr[None]); cat['spires'][str(i)] = dict(box=[int(v) for v in (x0, y0, x1, y1)], size=[fr.shape[1], fr.shape[0]])
+    pieces = json.load(open(f'{SRC}/pieces/pieces.json'))
+    for i in (1, 2, 3, 4):
+        shutil.copy(f'{SRC}/pieces/spire{i}.png', f'{OUT}/effects/'); cat['spires'][str(i)] = pieces[f'spire{i}']
     json.dump(cat, open(ROOT + '/game/data/art.json', 'w'), indent=0)
     for k in ('t', 'k'):
         for n, d in cat['units'].items():

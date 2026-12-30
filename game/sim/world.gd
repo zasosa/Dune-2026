@@ -142,8 +142,7 @@ func to_rock(u: Unit) -> void:
 func spire_rect(c: Vector2i) -> Rect2:
 	var d: Dictionary = Art.all().spires[str(spires[c])]
 	var b: Array = d.box
-	# the needle stands on the middle of its tile
-	var foot := Vector2((b[0] + b[2]) / 2.0, b[3] - 16.0)
+	var foot := Vector2(d.foot[0], d.foot[1])           # stands on the middle of its tile
 	return Rect2(Iso.center_on_screen(c) + Vector2(b[0], b[1]) - foot, Vector2(b[2] - b[0], b[3] - b[1]))
 
 

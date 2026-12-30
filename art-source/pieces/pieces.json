@@ -1,0 +1,144 @@
+{
+ "crater_rock_small1": {
+  "size": [
+   84,
+   47
+  ]
+ },
+ "crater_rock_large1": {
+  "size": [
+   175,
+   98
+  ]
+ },
+ "crater_rock_small2": {
+  "size": [
+   84,
+   47
+  ]
+ },
+ "crater_rock_large2": {
+  "size": [
+   175,
+   98
+  ]
+ },
+ "crater_sand_small1": {
+  "size": [
+   84,
+   47
+  ]
+ },
+ "crater_sand_large1": {
+  "size": [
+   175,
+   98
+  ]
+ },
+ "crater_sand_small2": {
+  "size": [
+   84,
+   47
+  ]
+ },
+ "crater_sand_large2": {
+  "size": [
+   175,
+   98
+  ]
+ },
+ "scorch1": {
+  "size": [
+   150,
+   85
+  ]
+ },
+ "scorch2": {
+  "size": [
+   150,
+   85
+  ]
+ },
+ "scorch3": {
+  "size": [
+   150,
+   85
+  ]
+ },
+ "spire1": {
+  "size": [
+   150,
+   176
+  ],
+  "foot": [
+   75.0,
+   136
+  ],
+  "box": [
+   30,
+   40,
+   123,
+   156
+  ]
+ },
+ "spire2": {
+  "size": [
+   150,
+   176
+  ],
+  "foot": [
+   75.0,
+   136
+  ],
+  "box": [
+   28,
+   41,
+   117,
+   156
+  ]
+ },
+ "spire3": {
+  "size": [
+   150,
+   176
+  ],
+  "foot": [
+   75.0,
+   136
+  ],
+  "box": [
+   35,
+   59,
+   115,
+   159
+  ]
+ },
+ "spire4": {
+  "size": [
+   150,
+   176
+  ],
+  "foot": [
+   75.0,
+   136
+  ],
+  "box": [
+   36,
+   56,
+   133,
+   163
+  ]
+ },
+ "ember_mound1": {
+  "size": [
+   180,
+   120
+  ]
+ },
+ "ember_mound2": {
+  "size": [
+   180,
+   120
+  ]
+ }
+}

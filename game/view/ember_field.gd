@@ -3,7 +3,7 @@ extends Node2D
 ## Spice: orange powder in the sand. One sheet over the visible ground, drawn from the amount left on each tile,
 ## so a field thins out softly where it is harvested.
 
-const FULL := 82.0                     ## amount at which the powder is thickest
+const FULL := 60.0                     ## amount at which the powder is thickest
 var world: World
 var camera: ViewCamera
 var amounts: Image
@@ -13,32 +13,26 @@ var _wait := 0.0
 
 const CODE := "shader_type canvas_item;
 render_mode blend_mul;                // tints the sand, so dunes and shadows stay visible
-uniform sampler2D amounts : filter_linear;
+uniform sampler2D amounts : filter_linear;   // red: spice, green: cliffs
 uniform sampler2D noise : repeat_enable, filter_linear;
-uniform sampler2D grit : repeat_enable, filter_linear;
+uniform sampler2D powder : repeat_enable, filter_linear_mipmap;  // colour, and in alpha how early a spot runs dry
 uniform vec2 origin; uniform vec2 area; uniform float tiles;
-float bumps(vec2 q) { return texture(grit, q / 190.0).r * 0.6 + texture(grit, q.yx / 83.0 + 0.3).r * 0.4; }
+float n(vec2 q) { return texture(noise, q).r - 0.5; }
 void fragment() {
 	vec2 p = origin + UV * area;
 	vec2 q = p * vec2(1.0, 2.0);
 	vec2 g = vec2(p.x / 128.0 + p.y / 64.0, p.y / 64.0 - p.x / 128.0);
-	float big = texture(noise, q / 1500.0).r;
-	float mid = texture(noise, q / 430.0 + 0.4).r;
-	float fine = texture(noise, q / 120.0 + 0.7).r;
-	vec2 bend = vec2(mid - 0.5, texture(noise, q.yx / 430.0 + 0.1).r - 0.5) * 1.9;
-	float left = texture(amounts, (g + bend) / tiles).r;
-	if (left < 0.004) { discard; }
-	float rough = (fine - 0.5) * 0.55 + (mid - 0.5) * 0.45;
-	float cover = smoothstep(0.03, 0.30, left + rough * 0.42);
-	float deep = smoothstep(0.08, 0.72, left + (big - 0.5) * 0.9 + rough * 0.35);
-	vec3 c = mix(vec3(0.90, 0.44, 0.17), vec3(0.86, 0.29, 0.06), deep);
-	c = mix(c, vec3(0.96, 0.50, 0.20), smoothstep(0.56, 0.80, mid) * 0.35);
-	float lit = bumps(q) - bumps(q + vec2(5.0, 6.0));
-	c *= 1.0 + clamp(lit * 1.5, -0.32, 0.26);
-	float dark = smoothstep(0.60, 0.78, texture(noise, q / 62.0).r) * smoothstep(0.42, 0.66, texture(noise, q / 520.0 + 0.55).r);
-	c = mix(c, vec3(0.36, 0.13, 0.05), dark * 0.50);
-	vec3 tint = min(c / vec3(0.87, 0.69, 0.46), vec3(1.0));
-	COLOR = vec4(mix(vec3(1.0), tint, cover * mix(0.80, 1.0, deep)), 1.0);
+	vec2 bend = vec2(n(q / 280.0) * 1.3 + n(q / 112.0) * 0.5, n(q.yx / 280.0 + 0.37) * 1.3 + n(q.yx / 112.0 + 0.61) * 0.5);
+	float d = texture(amounts, (g + bend) / tiles).r;
+	if (d < 0.004) { discard; }
+	vec4 t = texture(powder, p / vec2(1024.0, 512.0));
+	float haze = smoothstep(-0.02, 0.60, d) * 0.74 + smoothstep(0.45, 0.95, d) * 0.26;
+	float cover = smoothstep(-0.26, 0.26, smoothstep(0.04, 0.80, d) * 1.5 - 0.24 - t.a);
+	float a = clamp(haze * 0.68 + cover * 0.58 * smoothstep(0.0, 0.30, d), 0.0, 1.0);
+	float rock = max(max(texture(amounts, g / tiles).g, texture(amounts, (g + 0.3) / tiles).g), texture(amounts, (g + 0.6) / tiles).g * 0.9);
+	a *= 1.0 - smoothstep(0.30, 0.62, rock);     // cliffs rise up the picture
+	vec3 c = mix(t.rgb, vec3(1.0, 0.70, 0.42), (1.0 - smoothstep(0.35, 0.85, d)) * 0.45);
+	COLOR = vec4(mix(vec3(1.0), c, a), 1.0);
 }"
 
 
@@ -55,16 +49,17 @@ func setup(w: World, c: ViewCamera) -> void:
 	world = w
 	camera = c
 	z_index = -90
-	amounts = Image.create(w.size, w.size, false, Image.FORMAT_L8)
-	for t: Vector2i in w.ember:
-		_mark(t)
+	amounts = Image.create(w.size, w.size, false, Image.FORMAT_RG8)
+	for y in w.size:
+		for x in w.size:
+			_mark(Vector2i(x, y))
 	texture = ImageTexture.create_from_image(amounts)
 	var m := ShaderMaterial.new()
 	m.shader = Shader.new()
 	m.shader.code = CODE
 	m.set_shader_parameter("amounts", texture)
 	m.set_shader_parameter("noise", noise(0.018))
-	m.set_shader_parameter("grit", noise(0.05, FastNoiseLite.TYPE_CELLULAR))
+	m.set_shader_parameter("powder", Art.texture("spice/spice_tint"))
 	m.set_shader_parameter("tiles", float(w.size))
 	sheet.material = m
 	sheet.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -72,8 +67,9 @@ func setup(w: World, c: ViewCamera) -> void:
 
 
 func _mark(t: Vector2i) -> void:
-	var a := clampf(world.ember.get(t, 0.0) / FULL, 0.0, 1.0)
-	amounts.set_pixel(t.x, t.y, Color(a, a, a))
+	var left: float = world.ember.get(t, 0.0)
+	var a := 0.30 * minf(left / 8.0, 1.0) + 0.70 * minf(left / FULL, 1.0)
+	amounts.set_pixel(t.x, t.y, Color(a, 1.0 if world.terrain[t.y][t.x] == "c" else 0.0, 0.0))
 
 
 func _process(dt: float) -> void:

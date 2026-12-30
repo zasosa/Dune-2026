@@ -6,12 +6,12 @@
  "buildings": {
   "yard": {
    "frame": [
-    1248,
-    984
+    1076,
+    760
    ],
    "anchor": [
-    404.0,
-    776.0
+    436.0,
+    616.0
    ],
    "footprint": [
     3,
@@ -23,20 +23,20 @@
    ],
    "exit_rows": 0,
    "opaque": [
-    29,
-    161,
-    780,
-    880
+    14,
+    6,
+    849,
+    748
    ]
   },
   "refinery": {
    "frame": [
-    1188,
-    884
+    852,
+    672
    ],
    "anchor": [
-    404.0,
-    676.0
+    308.0,
+    596.0
    ],
    "footprint": [
     3,
@@ -48,20 +48,20 @@
    ],
    "exit_rows": 1,
    "opaque": [
-    156,
-    85,
-    783,
-    700
+    17,
+    6,
+    729,
+    658
    ]
   },
   "powerplant": {
    "frame": [
-    872,
-    728
+    592,
+    584
    ],
    "anchor": [
-    276.0,
-    584.0
+    216.0,
+    456.0
    ],
    "footprint": [
     2,
@@ -73,20 +73,20 @@
    ],
    "exit_rows": 0,
    "opaque": [
-    107,
-    135,
-    442,
-    659
+    13,
+    7,
+    417,
+    568
    ]
   },
   "gunpost": {
    "frame": [
-    452,
-    396
+    380,
+    312
    ],
    "anchor": [
-    148.0,
-    316.0
+    176.0,
+    224.0
    ],
    "footprint": [
     1,
@@ -98,70 +98,20 @@
    ],
    "exit_rows": 0,
    "opaque": [
-    23,
-    96,
-    274,
-    352
+    15,
+    4,
+    335,
+    297
    ]
   },
   "outpost": {
    "frame": [
-    872,
-    728
+    584,
+    572
    ],
    "anchor": [
-    276.0,
-    584.0
-   ],
-   "footprint": [
-    2,
-    2
-   ],
-   "stands_on": [
-    2,
-    2
-   ],
-   "exit_rows": 0,
-   "opaque": [
-    124,
-    156,
-    429,
-    680
-   ]
-  },
-  "rocketpost": {
-   "frame": [
-    492,
-    464
-   ],
-   "anchor": [
-    148.0,
-    384.0
-   ],
-   "footprint": [
-    1,
-    1
-   ],
-   "stands_on": [
-    1,
-    1
-   ],
-   "exit_rows": 0,
-   "opaque": [
-    23,
-    96,
-    279,
-    417
-   ]
-  },
-  "barracks": {
-   "frame": [
-    832,
-    660
-   ],
-   "anchor": [
-    276.0,
-    516.0
+    220.0,
+    432.0
    ],
    "footprint": [
     2,
@@ -174,19 +124,69 @@
    "exit_rows": 0,
    "opaque": [
     26,
-    129,
-    528,
-    584
+    5,
+    415,
+    557
+   ]
+  },
+  "rocketpost": {
+   "frame": [
+    472,
+    364
+   ],
+   "anchor": [
+    172.0,
+    292.0
+   ],
+   "footprint": [
+    1,
+    1
+   ],
+   "stands_on": [
+    1,
+    1
+   ],
+   "exit_rows": 0,
+   "opaque": [
+    14,
+    6,
+    339,
+    349
+   ]
+  },
+  "barracks": {
+   "frame": [
+    724,
+    516
+   ],
+   "anchor": [
+    312.0,
+    388.0
+   ],
+   "footprint": [
+    2,
+    2
+   ],
+   "stands_on": [
+    2,
+    2
+   ],
+   "exit_rows": 0,
+   "opaque": [
+    14,
+    5,
+    602,
+    498
    ]
   },
   "works": {
    "frame": [
-    1180,
-    872
+    932,
+    656
    ],
    "anchor": [
-    404.0,
-    664.0
+    304.0,
+    600.0
    ],
    "footprint": [
     3,
@@ -198,11 +198,12 @@
    ],
    "exit_rows": 1,
    "opaque": [
-    157,
-    66,
-    784,
-    671
+    16,
+    5,
+    723,
+    630
    ]
   }
- }
+ },
+ "solid": "_solid.png is the outline of the building alone, without the sand at its foot: use it for overlap and placing"
 }

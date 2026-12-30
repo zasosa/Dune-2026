@@ -37,6 +37,7 @@ var groups := {}
 var site := Vector2i(-99, -99)         ## chosen place that own units are still clearing
 var site_wait := 0.0
 var _smoke := 0.0
+var scars := Scars.new()
 var _alarm := -99.0
 var _last_click := -9.0
 var _last_group := [-1, -9.0]
@@ -124,6 +125,8 @@ func _ready() -> void:
 	var floor_ := Concrete.new()
 	floor_.setup(world)
 	add_child(floor_)
+	scars.world = world
+	add_child(scars)
 	for w in world.worms:
 		var v := WormView.new()
 		v.setup(w, self)
@@ -139,7 +142,8 @@ func _ready() -> void:
 		s.centered = false
 		var d: Dictionary = Art.all().spires[str(world.spires[c])]
 		s.position = Iso.center_on_screen(c)
-		s.offset = world.spire_rect(c).position - s.position - Vector2(d.box[0], d.box[1])
+		s.scale = Vector2(0.5, 0.5)
+		s.offset = -Vector2(d.foot[0], d.foot[1]) * 2.0
 		actors.add_child(s)
 	camera.map_size = world.size
 	camera.side_space = Hud.WIDTH
@@ -242,6 +246,7 @@ func _on_unit_gone(u: Unit) -> void:
 		sound.play("infdie", _far(u.pos))
 	else:
 		high.add_child(Fx.make("booml", at - Vector2(0, 26), 0.8))
+		scars.burn(u.pos)
 		sound.play("boomlarge", _far(u.pos))
 	v.queue_free()
 
@@ -271,6 +276,7 @@ func _on_building_gone(b: Building, sold: bool) -> void:
 		var at := b.bounds.position + Vector2(randf_range(0.15, 0.85), randf_range(0.3, 0.9)) * b.bounds.size
 		var f := Fx.make("booml", at, randf_range(0.7, 1.2), randf_range(13.0, 19.0))
 		high.add_child(f)
+	scars.wreck(b)
 	sound.play("boomlarge", _far(b.middle()))
 	if b.side == me:
 		hud.say("%s destroyed" % b.def.name, 4.0, true)
@@ -296,6 +302,8 @@ func _on_landed(s: Dictionary) -> void:
 	else:
 		high.add_child(Fx.make("booms", at, 0.75 if s.kind == "shell" else 0.95, 20.0))
 		sound.play("boomsmall", _far(s.to))
+		if randf() < 0.3:
+			scars.hit(s.to)
 
 
 func _on_attacked(side: Side, where: Vector2) -> void:
