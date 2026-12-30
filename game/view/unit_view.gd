@@ -22,7 +22,7 @@ func setup(u: Unit) -> void:
 	art = Art.unit(u.side.house, u.kind)
 	for part: String in art.sheets:
 		var s: Dictionary = art.sheets[part]
-		look[part] = [Art.texture("units/%s_%s_%s" % [u.side.house, u.kind, part]), Vector2(s.size[0], s.size[1]), Vector2(s.offset[0], s.offset[1]), int(s.cols)]
+		look[part] = [Art.texture("units/%s_%s_%s" % [u.side.house, u.kind, part]), Vector2(s.size[0], s.size[1]), Vector2(s.offset[0], s.offset[1]), int(s.cols), float(s.get("zoom", 1))]
 	steps = int(art.get("facings", 8 if u.def.foot else 32))
 	hull = u.facing
 	gun = u.aim
@@ -73,7 +73,7 @@ func _part(on: CanvasItem, part: String, frame: int, push := Vector2.ZERO) -> vo
 	var size: Vector2 = l[1]
 	@warning_ignore("integer_division")
 	var from := Vector2(frame % l[3], frame / l[3]) * size
-	on.draw_texture_rect_region(l[0], Rect2((l[2] + push) * art.scale, size * art.scale), Rect2(from, size))
+	on.draw_texture_rect_region(l[0], Rect2((l[2] + push) * art.scale, size * art.scale * l[4]), Rect2(from, size))
 
 
 func _soldier_frame() -> int:
@@ -84,6 +84,8 @@ func _soldier_frame() -> int:
 			return at + int(art.walk[int(unit.walked / float(art.cycle) * art.walk.size()) % art.walk.size()])
 		if unit.fired < 0.36:                # one picture, or kick, settle and aim
 			return at + int(art.fire[(1 + int(unit.fired / 0.12)) % 3 if art.fire.size() == 3 else 0])
+		if unit.target:                      # aims
+			return at + int(art.fire[0]) if art.fire.size() == 3 else at
 		return at + int(art.idle[int(rest * float(art.idle_fps)) % art.idle.size()])
 	f = posmod(-f, 8)
 	if unit.fired < 0.35 and unit.parked():

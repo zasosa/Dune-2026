@@ -195,7 +195,11 @@ def final_unit(h, n, path):
         if 'fall' in d: o['fall'] = len(parts['fall']) // facings
     if 'run' in parts: o |= dict(phases=d['phases'], pitch=d['pitch_tiles'])
     for k, f in parts.items():
-        m = pack(f, bbox(f), o['fall'] if 'fall' in k else row if soldier else 8 if len(f) <= 64 else 16, f'{OUT}/units/{h}_{n}_{k}.png'); m['offset'] = [m['corner'][0] - ax, m['corner'][1] - ay]; del m['corner']; o['sheets'][k] = m
+        half = 'shadow' in k                      # soft shadows at half size need a quarter of the memory
+        if half:
+            fh, fw = f.shape[1] // 2, f.shape[2] // 2; g = f[:, :fh * 2, :fw * 2].astype(np.uint16)
+            f = ((g[:, ::2, ::2] + g[:, 1::2, ::2] + g[:, ::2, 1::2] + g[:, 1::2, 1::2] + 2) // 4).astype(np.uint8)
+        m = pack(f, bbox(f), o['fall'] if 'fall' in k else row if soldier else 8 if len(f) <= 64 else 16, f'{OUT}/units/{h}_{n}_{k}.png'); z = 2 if half else 1; m['offset'] = [m['corner'][0] * z - ax, m['corner'][1] * z - ay]; del m['corner']; m['zoom'] = z; o['sheets'][k] = m
     x0, y0, x1, y1 = bbox(parts['body']); hw = max(ax - x0, x1 - ax); top, low = y0 - ay, y1 - ay
     if 'turret' in parts:
         off = np.array(d['turret_offset']); x0, y0, x1, y1 = bbox(parts['turret'])

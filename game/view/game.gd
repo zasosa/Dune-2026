@@ -247,9 +247,9 @@ func _on_unit_gone(u: Unit) -> void:
 			var f := Fx.new()
 			f.texture = sheet[0]
 			f.size = sheet[1]
-			f.offset = sheet[2]
+			f.offset = sheet[2] / sheet[4]
 			f.cols = sheet[3]
-			f.zoom = v.art.scale
+			f.zoom = v.art.scale * sheet[4]
 			f.from = UnitView.frame_of(u.facing, v.steps) * int(v.art.fall) if finished else 72
 			f.count = int(v.art.fall) if finished else 6
 			f.rate = 12.0

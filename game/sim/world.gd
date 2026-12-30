@@ -406,7 +406,8 @@ func _step(u: Unit, dt: float) -> void:
 		if not _turn(u, Vector2(to - u.cell).angle(), dt):
 			u.speed = 0.0
 			return
-		var area := nav.box_at(u.cell).merge(nav.box_at(to))
+		# the picture may still trail behind the last corner
+		var area := nav.box_at(u.cell).merge(nav.box_at(to)).merge(Rect2(nav.box.position + Iso.to_screen(u.shown), nav.box.size))
 		var hit := claims_hit(area, u)
 		if not hit.is_empty():
 			u.speed = 0.0
@@ -460,14 +461,16 @@ func _blocked(u: Unit, hit: Array[Unit], dt: float) -> void:
 	# standing on our goal, or close to it in a crowd: this is as far as it goes
 	var crowd := claims_hit(nav.box_at(u.goal), u)
 	if crowd.any(func(o): return o.parked()):
-		var spot := free_cell(u.kind, u.goal, u, [], 10, false, u.cell, true)
-		var here := Vector2(u.cell - u.goal).length()
-		if u.job != "dock" and spot.x >= 0 and here <= Vector2(spot - u.goal).length() + 0.5:
+		var spot := free_cell(u.kind, u.wish, u, [], 10, false, u.cell, true)
+		var here := Vector2(u.cell - u.wish).length()
+		if u.job != "dock" and spot.x >= 0 and here <= Vector2(spot - u.wish).length() + 0.5:
 			u.path.clear()
 			u.goal = u.cell
 			return
 		if u.job != "dock" and spot.x >= 0:
+			var wish := u.wish
 			u.goal = spot
+			u.wish = wish
 			u.path = nav.path(u.cell, spot)
 	# go around everyone who is not under way right now, if that is not much longer
 	var avoid: Array[Vector2i] = []
@@ -505,7 +508,7 @@ func _blocked(u: Unit, hit: Array[Unit], dt: float) -> void:
 	elif u.path.is_empty() or u.path[-1] != u.goal:
 		u.path = nav.path(u.cell, u.goal)
 	# a crowd stands around the goal: stopping next to it looks better than circling
-	if u.order == Unit.Order.MOVE and (u.tries > 7 or u.fuss > 14) and Vector2(u.cell - u.goal).length() < (6.0 if u.fuss < 25 else 9.0):
+	if u.order == Unit.Order.MOVE and (u.tries > 7 or u.fuss > 14) and Vector2(u.cell - u.wish).length() < (6.0 if u.fuss < 25 else 9.0):
 		u.path.clear()
 		u.goal = u.cell
 	if u.tries > 24:

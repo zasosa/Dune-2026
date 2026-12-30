@@ -17,7 +17,11 @@ var cell := Vector2i.ZERO
 var next := Vector2i.ZERO            ## tile it is driving to; same as cell when standing
 var claim := Rect2()                 ## screen area nobody else may enter
 var path: Array[Vector2i] = []
-var goal := Vector2i.ZERO
+var goal := Vector2i.ZERO:
+	set(to):
+		goal = to
+		wish = to
+var wish := Vector2i.ZERO              ## where it was sent; a crowd there may move the goal, but never away from this
 var order := Order.IDLE
 var hp := 0.0
 var alive := true
