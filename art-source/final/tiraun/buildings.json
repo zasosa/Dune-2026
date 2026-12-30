@@ -23,10 +23,28 @@
    ],
    "exit_rows": 0,
    "opaque": [
-    14,
-    6,
+    13,
+    4,
     849,
     748
+   ],
+   "anim": [
+    {
+     "sheet": "yard_crane.png",
+     "frame": [
+      226,
+      323
+     ],
+     "columns": 8,
+     "frames": 56,
+     "fps": 10,
+     "at": [
+      608,
+      151
+     ],
+     "loop": "cycle",
+     "when": "working"
+    }
    ]
   },
   "refinery": {

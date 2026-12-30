@@ -27,6 +27,24 @@
     6,
     837,
     731
+   ],
+   "anim": [
+    {
+     "sheet": "yard_crane.png",
+     "frame": [
+      245,
+      215
+     ],
+     "columns": 8,
+     "frames": 56,
+     "fps": 10,
+     "at": [
+      547,
+      80
+     ],
+     "loop": "cycle",
+     "when": "working"
+    }
    ]
   },
   "refinery": {

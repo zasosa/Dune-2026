@@ -244,7 +244,7 @@ def concrete():
     for i in (1, 2, 3): shutil.copy(f'{SRC}/sand/patch_{i}x{i}.png', f'{OUT}/sand/')
     for h in 'kiv':
         for i in (1, 2, 3): shutil.copy(f'{SRC}/concrete/slab_{"dark" if h == "k" else "tan"}_{i}x{i}.png', f'{OUT}/icons/{h}_slab{i}.png')
-        path = f'{SRC}/final/{HOUSES[h]}'; im = np.asarray(Image.open(path + '/yard.png').convert('RGBA')).copy(); im[..., 3] = np.minimum(im[..., 3], np.asarray(Image.open(path + '/yard_solid.png').convert('L')))
+        path = f'{SRC}/final/{HOUSES[h]}'; im = Image.open(path + '/yard.png').convert('RGBA'); moving(json.load(open(path + '/buildings.json'))['buildings']['yard'], h, 'yard', path, im); im = np.asarray(im).copy(); im[..., 3] = np.minimum(im[..., 3], np.asarray(Image.open(path + '/yard_solid.png').convert('L')))
         icon(Image.fromarray(im, 'RGBA'), h, 'upgrade')
 
 

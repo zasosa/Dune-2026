@@ -27,6 +27,24 @@
     7,
     849,
     766
+   ],
+   "anim": [
+    {
+     "sheet": "yard_arm.png",
+     "frame": [
+      262,
+      348
+     ],
+     "columns": 8,
+     "frames": 64,
+     "fps": 10,
+     "at": [
+      566,
+      95
+     ],
+     "loop": "cycle",
+     "when": "working"
+    }
    ]
   },
   "refinery": {
