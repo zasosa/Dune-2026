@@ -95,7 +95,12 @@ jobs:
           mkdir -p disk out && ditto -xk got/Sunrift.zip disk
           codesign --verify --deep --strict disk/Sunrift.app
           ln -s /Applications disk/Applications
-          hdiutil create -quiet -volname Sunrift -srcfolder disk -format UDZO -ov "out/Sunrift-${{ needs.build.outputs.version }}-mac.dmg"
+          # hdiutil now and then stops with "Resource busy" on these machines, so give it a few tries
+          for try in 1 2 3 4 5; do
+            hdiutil create -volname Sunrift -srcfolder disk -format UDZO -ov "out/Sunrift-${{ needs.build.outputs.version }}-mac.dmg" && exit 0
+            echo "try $try failed"; df -h .; sleep $((try * 5))
+          done
+          exit 1
       - name: Install it and check that it starts
         run: |
           hdiutil attach -quiet -mountpoint /tmp/disk out/*.dmg && cp -R /tmp/disk/Sunrift.app /Applications/ && hdiutil detach -quiet /tmp/disk
