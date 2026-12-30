@@ -28,7 +28,24 @@
     715,
     567
    ],
-   "anim": [],
+   "anim": [
+    {
+     "sheet": "works_crane.png",
+     "frame": [
+      187,
+      254
+     ],
+     "columns": 8,
+     "frames": 56,
+     "fps": 10,
+     "at": [
+      45,
+      51
+     ],
+     "loop": "cycle",
+     "when": "working"
+    }
+   ],
    "smoke": [
     [
      288,

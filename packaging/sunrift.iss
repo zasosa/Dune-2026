@@ -1,7 +1,7 @@
 ; Sunrift setup for Windows. Built by .github/workflows/godot.yml:
-;   ISCC /DVersion=0.8.0 /DPackage=<folder> /DOutput=<folder> sunrift.iss
+;   ISCC /DVersion=0.8.1 /DPackage=<folder> /DOutput=<folder> sunrift.iss
 #ifndef Version
-  #define Version "0.8.0"
+  #define Version "0.8.1"
 #endif
 [Setup]
 AppId={{6C0B9E1E-5D0A-4B7A-9C1D-5A4E52494654}

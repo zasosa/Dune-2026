@@ -201,6 +201,16 @@ def final_unit(h, n, path):
             f = ((g[:, ::2, ::2] + g[:, 1::2, ::2] + g[:, ::2, 1::2] + g[:, 1::2, 1::2] + 2) // 4).astype(np.uint8)
         m = pack(f, bbox(f), o['fall'] if 'fall' in k else row if soldier else 8 if len(f) <= 64 else 16, f'{OUT}/units/{h}_{n}_{k}.png'); z = 2 if half else 1; m['offset'] = [m['corner'][0] * z - ax, m['corner'][1] * z - ay]; del m['corner']; m['zoom'] = z; o['sheets'][k] = m
     x0, y0, x1, y1 = bbox(parts['body']); hw = max(ax - x0, x1 - ax); top, low = y0 - ay, y1 - ay
+    if 'scoop' in d:                              # digs while it harvests; every phase belongs to the unit's outline
+        s = d['scoop']; (w, hh), c = s['frame'], s['columns']; file = f"{os.path.dirname(path)}/{s['sheet']}"
+        shutil.copy(file, f'{OUT}/units/{h}_{n}_scoop.png'); a = np.asarray(Image.open(file).convert('RGBA'))[..., 3]
+        for i in range(s['facings'] * s['phases']):
+            r, q = divmod(i, c); fr = a[r * hh:r * hh + hh, q * w:q * w + w] > 8; px, py = s['at'][i // s['phases']]
+            if not fr.any(): continue
+            xs, ys = np.nonzero(fr.any(0))[0], np.nonzero(fr.any(1))[0]
+            hw = max(hw, ax - px - xs[0], px + xs[-1] + 1 - ax); top = min(top, py + ys[0] - ay); low = max(low, py + ys[-1] + 1 - ay)
+        o['sheets']['scoop'] = dict(size=s['frame'], cols=c, offset=[0, 0], zoom=1)
+        o['scoop'] = dict(at=[[px - ax, py - ay] for px, py in s['at']], phases=s['phases'], fps=s['fps'], rest=s['rest'])
     if 'turret' in parts:
         off = np.array(d['turret_offset']); x0, y0, x1, y1 = bbox(parts['turret'])
         hw = max(hw, ax - x0 - off[:, 0].min(), x1 - ax + off[:, 0].max()); top = min(top, y0 - ay + off[:, 1].min()); low = max(low, y1 - ay + off[:, 1].max())

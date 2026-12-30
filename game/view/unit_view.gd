@@ -12,6 +12,7 @@ var steps := 32                       ## facings in the pictures
 var rest := randf_range(0.0, 6.0)     ## seconds stood idle
 var look_to := 0.0                    ## an idle turret glances around
 var rock := 0.0                       ## the body dips when it brakes and rises when it pulls away
+var dig := 0.0                        ## phase of the scoop
 var _rock_speed := 0.0
 var _speed := 0.0
 var _fired := 9.0
@@ -59,6 +60,14 @@ func _process(dt: float) -> void:
 		_rock_speed += ((unit.speed - _speed) * -260.0 - rock * 170.0 - _rock_speed * 15.0) * minf(dt, 0.033)
 		rock = clampf(rock + _rock_speed * minf(dt, 0.033), -3.5, 3.5)
 	_fired = unit.fired
+	if art.has("scoop"):                         # a begun stroke is finished before it drives on
+		var n: float = art.scoop.phases
+		if unit.job == "fill" and unit.order == Unit.Order.HARVEST and not unit.moving():
+			dig = fposmod(dig + art.scoop.fps * dt, n)
+		elif dig > 0.0:
+			dig += art.scoop.fps * 1.5 * dt
+			if dig >= n:
+				dig = 0.0
 	shake = maxf(0.0, shake - dt * 5.0)
 	queue_redraw()
 
@@ -128,6 +137,10 @@ func _draw() -> void:
 		return
 	var ahead := Iso.to_screen(Vector2.from_angle(hull)).normalized() * rock
 	_part(self, "body", frame_of(hull, steps), ahead * 0.6)
+	if look.has("scoop"):
+		var f := frame_of(hull, steps)
+		var n := int(art.scoop.phases)
+		_part(self, "scoop", f * n + (int(dig) + int(art.scoop.rest)) % n, Vector2(art.scoop.at[f][0], art.scoop.at[f][1]) + ahead * 0.6)
 	if look.has("run"):                          # tracks and wheels turn with the ground covered
 		var n := int(art.phases)
 		_part(self, "run", frame_of(hull, steps) * n + int(unit.walked / float(art.pitch) * n) % n, ahead * 0.6)

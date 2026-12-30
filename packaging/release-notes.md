@@ -1,4 +1,6 @@
-Soldiers walk, aim and look around with new pictures. Vehicles speed up, brake and turn smoothly, recoil when they fire and leave tracks and dust in the sand.
+New in 0.8.1: harvesters dig with a moving scoop or drum while they gather spice, and the cranes of the vehicle factories work while a vehicle is built.
+
+**Since 0.8.0:** Soldiers walk, aim and look around with new pictures. Vehicles speed up, brake and turn smoothly, recoil when they fire and leave tracks and dust in the sand.
 
 Buildings move: the Fremen wind wheel turns with the wind, radar dishes turn while there is power, cranes swing while a yard builds, chimneys smoke and windows glow.
 
