@@ -84,9 +84,25 @@ jobs:
           if (-not (Select-String -Quiet 'SMOKE OK' "$env:RUNNER_TEMP\run.txt")) { throw 'the battle did not start' }
       - uses: actions/upload-artifact@v4
         with: { name: installer-windows, path: out/*.exe }
+  release:
+    if: contains(github.event.head_commit.message, '[release]')
+    needs: [build, windows]
+    runs-on: ubuntu-24.04
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: 'installer-*', path: got, merge-multiple: true }
+      - run: gh release create "v${{ needs.build.outputs.version }}" got/* --prerelease --target "$GITHUB_SHA" --title "Sunrift ${{ needs.build.outputs.version }}" --notes-file packaging/release-notes.md
+        env: { GH_TOKEN: '${{ github.token }}' }
   mac:
-    needs: build
-    runs-on: macos-15
+    # Mac machines are often scarce, so the release does not wait for them: the app runs on both kinds of Mac,
+    # and the first machine that turns up adds the installer.
+    needs: [build, release]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.release.result != 'failure' }}
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-15-intel] } }
+    runs-on: ${{ matrix.os }}
+    permissions: { contents: write }
     steps:
       - uses: actions/download-artifact@v4
         with: { name: mac-files, path: got }
@@ -112,15 +128,8 @@ jobs:
           done
           exit 1
       - uses: actions/upload-artifact@v4
-        with: { name: installer-mac, path: out/*.dmg }
-  release:
-    if: contains(github.event.head_commit.message, '[release]')
-    needs: [build, windows, mac]
-    runs-on: ubuntu-24.04
-    permissions: { contents: write }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { pattern: 'installer-*', path: got, merge-multiple: true }
-      - run: gh release create "v${{ needs.build.outputs.version }}" got/* --prerelease --target "$GITHUB_SHA" --title "Sunrift ${{ needs.build.outputs.version }}" --notes-file packaging/release-notes.md
+        with: { name: 'installer-${{ matrix.os }}', path: out/*.dmg }
+      - name: Add it to the release
+        if: needs.release.result == 'success'
+        run: gh release upload "v${{ needs.build.outputs.version }}" out/*.dmg --repo "$GITHUB_REPOSITORY" || gh release view "v${{ needs.build.outputs.version }}" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -q mac.dmg
         env: { GH_TOKEN: '${{ github.token }}' }
