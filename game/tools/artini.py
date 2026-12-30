@@ -6,7 +6,7 @@ def art():
     sp={}
     for m in sorted(glob.glob(os.path.join(HERE,'art','sprites','sprites*.json'))): sp.update(json.load(open(m)))
     def pic(n): 
-        a=sp.get(n); return dict(Picture=n.lower()+'.png',PictureSize=f'{a[0]},{a[1]}') if a else {}
+        a=sp[n]; return dict(Picture=n.lower()+'.png',PictureSize=f'{a[0]},{a[1]}')   # a missing picture must stop the build, or the thing is invisible in the game
     s=''
     F=dict(DYARD='3x3',DPOWER='2x2',DREF='4x3',DBARR='3x2',DRADAR='2x2',DWORKS='4x3',DGUN='1x1',DROCK='1x1')
     H=dict(DYARD=3,DPOWER=4,DREF=5,DBARR=3,DRADAR=4,DWORKS=4,DGUN=2,DROCK=2)
