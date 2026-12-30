@@ -64,6 +64,20 @@ def slab(w, d, W, H, ox, oy, dark):
 FINAL = dict(yard='yard', refinery='refinery', works='works', power='powerplant', radar='outpost', rocket_post='rocketpost', barracks='barracks')
 
 
+def moving(d, h, n, path, im):
+    """Sheets of the moving parts, lamps and smoke. The first frame of each part is put on `im`, for the icon."""
+    parts, extra = [], {}; os.makedirs(f'{OUT}/anim', exist_ok=True)
+    for i, p in enumerate(d.get('anim', [])):
+        name = f'{h}_{n}_{i}'; shutil.copy(f"{path}/{p['sheet']}", f'{OUT}/anim/{name}.png'); w, hh = p['frame']
+        parts.append(dict(sheet=name, size=p['frame'], at=p['at'], cols=p['columns'], frames=p['frames'], fps=p['fps'], loop=p.get('loop', 'cycle'), when=p.get('when', 'always'), under=p.get('under', False), add=p.get('add', False)))
+        first = Image.open(f"{path}/{p['sheet']}").convert('RGBA').crop((0, 0, w, hh))
+        if not p.get('add'): im.alpha_composite(first, (int(p['at'][0]), int(p['at'][1])))
+    if parts: extra['anim'] = parts
+    if os.path.exists(f'{path}/{FINAL[n]}_glow.png'): shutil.copy(f'{path}/{FINAL[n]}_glow.png', f'{OUT}/anim/{h}_{n}_glow.png'); extra['glow'] = True
+    if d.get('smoke'): extra['smoke'] = d['smoke']
+    return parts, extra
+
+
 def final_building(h, n, path):
     """A finished picture at double size with its shadow apart; the front row of a gate stays free."""
     d = json.load(open(f'{path}/buildings.json'))['buildings'][FINAL[n]]
@@ -72,10 +86,10 @@ def final_building(h, n, path):
     os.makedirs(f'{OUT}/shadows', exist_ok=True)
     Image.fromarray(np.dstack([np.full((H, W), v) for v in (24, 10, 10)] + [sh * .5]).astype(np.uint8), 'RGBA').save(f'{OUT}/shadows/{h}_{n}.png')
     solid = np.asarray(Image.open(f'{path}/{FINAL[n]}_solid.png').convert('L'))     # the building without the sand at its foot
-    im.save(f'{OUT}/buildings/{h}_{n}.png'); a = np.asarray(im).copy(); a[..., 3] = np.minimum(a[..., 3], solid); icon(Image.fromarray(a, 'RGBA'), h, n)
+    im.save(f'{OUT}/buildings/{h}_{n}.png'); anim, extra = moving(d, h, n, path, im); a = np.asarray(im).copy(); a[..., 3] = np.minimum(a[..., 3], solid); icon(Image.fromarray(a, 'RGBA'), h, n)
     c = CELL * 2; gh, gw = -(-H // c), -(-W // c); pad = np.zeros((gh * c, gw * c)); pad[:H, :W] = solid > 60
     grid = pad.reshape(gh, c, gw, c).max((1, 3)) > 0; w, dd = d['footprint']; ax, ay = d['anchor']
-    return f'{h}_{n}', dict(origin=[(w - dd) * 32 - ax / 2, (w + dd) * 16 - ay / 2], scale=.5, foot=[w, dd], cell=CELL, free_rows=d['exit_rows'], shadow=True,
+    return f'{h}_{n}', dict(origin=[(w - dd) * 32 - ax / 2, (w + dd) * 16 - ay / 2], scale=.5, foot=[w, dd], cell=CELL, free_rows=d['exit_rows'], shadow=True, **extra,
                             mask=[''.join('#' if v else '.' for v in r) for r in grid])
 
 

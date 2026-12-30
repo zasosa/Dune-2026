@@ -34,11 +34,11 @@ static func overlap_in(w: World) -> String:
 	for i in w.units.size():
 		var a := w.units[i]
 		var box: Rect2 = Art.unit_box(a.kind)
-		var ra := Rect2(box.position + Iso.to_screen(a.pos), box.size)
+		var ra := Rect2(box.position + Iso.to_screen(a.shown), box.size)
 		for j in range(i + 1, w.units.size()):
 			var b := w.units[j]
 			var bb: Rect2 = Art.unit_box(b.kind)
-			if ra.intersects(Rect2(bb.position + Iso.to_screen(b.pos), bb.size)):
+			if ra.intersects(Rect2(bb.position + Iso.to_screen(b.shown), bb.size)):
 				return "%s covers %s at %s" % [a.def.name, b.def.name, a.pos]
 		for b in w.buildings:
 			if ra.intersects(b.bounds):
@@ -79,7 +79,7 @@ static func _pixels_touch(u: Unit, b: Building) -> bool:
 			for x in range(0, int(s.size[0]), 2):
 				if im.get_pixel(from.x + x, from.y + y).a < 0.5:
 					continue
-				var at: Vector2 = Iso.to_screen(u.pos) + (Vector2(s.offset[0], s.offset[1]) + Vector2(x, y)) * art.scale
+				var at: Vector2 = Iso.to_screen(u.shown) + (Vector2(s.offset[0], s.offset[1]) + Vector2(x, y)) * art.scale
 				var w: Vector2i = Vector2i(((at - corner) / ba.scale).floor())
 				if w.x >= 0 and w.y >= 0 and w.x < wall.get_width() and w.y < wall.get_height() and wall.get_pixelv(w).a > 0.5:
 					# the bare slab is ground; only what stands on it counts

@@ -34,6 +34,7 @@ jobs:
           printf '%s\n' crimson_rift governors_valley six_citadels long_erg burial_ring throne_basin |
             xargs -P 3 -I{} sh -c 'MAP={} godot --headless --path game -s res://tests/run.gd -- large > large_{}.txt 2>&1 || true'
           wait || true; cat base.txt large_*.txt | tee tests.txt
+          godot --headless --audio-driver Dummy --path game -s res://tests/sounds.gd 2>&1 | tee sounds.txt; grep -q '^ok   sounds' sounds.txt
           ! grep -E 'SCRIPT ERROR|FAIL' tests.txt && [ "$(grep -c '^ok' tests.txt)" = 15 ]
       - name: Export
         run: |

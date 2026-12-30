@@ -29,7 +29,7 @@ func show_menu() -> void:
 	sound.calm()
 	_swap(Menu.new())
 	current.chosen.connect(start)
-	sound.music("riftmenu")
+	sound.music("menu")
 
 
 func start(house: String, opponents: int, level: String, map_name: String, worms := true) -> void:
@@ -39,7 +39,7 @@ func start(house: String, opponents: int, level: String, map_name: String, worms
 	_swap(game)
 	game.quit_to_menu.connect(show_menu)
 	game.restart.connect(func(): start(house, opponents, level, map_name, worms))
-	sound.music("riftgame")
+	sound.music("game")
 
 
 func _swap(to: Node) -> void:

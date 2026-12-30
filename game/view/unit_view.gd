@@ -7,6 +7,14 @@ var look := {}                        ## sheet name -> texture, size, offset, co
 var shake := 0.0
 var shots_fired := 0
 var hull := 0.0                       ## where the hull points; without a turret it turns to aim
+var gun := 0.0                        ## where the turret points
+var steps := 32                       ## facings in the pictures
+var rest := randf_range(0.0, 6.0)     ## seconds stood idle
+var look_to := 0.0                    ## an idle turret glances around
+var rock := 0.0                       ## the body dips when it brakes and rises when it pulls away
+var _rock_speed := 0.0
+var _speed := 0.0
+var _fired := 9.0
 
 
 func setup(u: Unit) -> void:
@@ -15,8 +23,10 @@ func setup(u: Unit) -> void:
 	for part: String in art.sheets:
 		var s: Dictionary = art.sheets[part]
 		look[part] = [Art.texture("units/%s_%s_%s" % [u.side.house, u.kind, part]), Vector2(s.size[0], s.size[1]), Vector2(s.offset[0], s.offset[1]), int(s.cols)]
+	steps = int(art.get("facings", 8 if u.def.foot else 32))
 	hull = u.facing
-	position = Iso.to_screen(u.pos)
+	gun = u.aim
+	position = Iso.to_screen(u.at())
 
 
 ## Pulled down by a worm.
@@ -29,11 +39,26 @@ func sink() -> void:
 
 
 func _process(dt: float) -> void:
-	position = Iso.to_screen(unit.pos)
-	if look.has("turret") or unit.def.foot:
-		hull = unit.facing
+	position = Iso.to_screen(unit.at())
+	var soft := 1.0 - exp(-dt / 0.07)
+	var to := unit.facing
+	if not look.has("turret") and not unit.def.foot and unit.parked() and unit.def.damage > 0:
+		to = unit.aim
+	hull = lerp_angle(hull, to, soft)
+	rest = rest + dt if unit.parked() and unit.target == null else 0.0
+	if rest > 4.0:
+		if randf() < dt * 0.35:
+			look_to = randf_range(-0.7, 0.7)
 	else:
-		hull = rotate_toward(hull, unit.aim if unit.parked() and unit.def.damage > 0 else unit.facing, dt * 7.0)
+		look_to = 0.0
+	gun = rotate_toward(gun, unit.aim + look_to, dt * 0.8) if rest > 4.0 else lerp_angle(gun, unit.aim, soft)
+	if not unit.def.foot:
+		_speed = lerpf(_speed, unit.speed, 1.0 - exp(-dt / 0.25))
+		if unit.fired < _fired and unit.def.shot != "bullet":
+			_rock_speed -= 60.0
+		_rock_speed += ((unit.speed - _speed) * -260.0 - rock * 170.0 - _rock_speed * 15.0) * minf(dt, 0.033)
+		rock = clampf(rock + _rock_speed * minf(dt, 0.033), -3.5, 3.5)
+	_fired = unit.fired
 	shake = maxf(0.0, shake - dt * 5.0)
 	queue_redraw()
 
@@ -52,7 +77,7 @@ func _part(on: CanvasItem, part: String, frame: int, push := Vector2.ZERO) -> vo
 
 
 func _soldier_frame() -> int:
-	var f := frame_of(unit.facing, 8)
+	var f := frame_of(hull, steps)
 	if art.has("clockwise"):                 # one row per facing: stand, fire, six steps
 		if unit.fired < 0.3 and unit.parked():
 			return f * 8 + 1
@@ -67,7 +92,7 @@ func _soldier_frame() -> int:
 func _gun_place() -> Vector2:
 	if not art.has("turret_offset"):
 		return Vector2.ZERO
-	var o: Array = art.turret_offset[frame_of(hull, 32)]
+	var o: Array = art.turret_offset[frame_of(hull, steps)]
 	return Vector2(o[0], o[1])
 
 
@@ -75,7 +100,7 @@ func _gun_place() -> Vector2:
 func muzzle() -> Vector2:
 	if not art.has("muzzle"):
 		return Vector2.INF
-	var tips: Array = art.muzzle[frame_of(unit.facing, 8) if unit.def.foot else frame_of(unit.aim if look.has("turret") else hull, 32)]
+	var tips: Array = art.muzzle[frame_of(hull, steps) if unit.def.foot else frame_of(gun if look.has("turret") else hull, steps)]
 	var tip: Array = tips[shots_fired % tips.size()]      # the tubes fire in turn
 	shots_fired += 1
 	return (Vector2(tip[0], tip[1]) + _gun_place()) * art.scale
@@ -87,18 +112,19 @@ func draw_shadow(on: CanvasItem) -> void:
 	if unit.def.foot:
 		_part(on, "body_shadow", _soldier_frame())
 		return
-	_part(on, "body_shadow", frame_of(hull, 32))
+	_part(on, "body_shadow", frame_of(hull, steps))
 	if look.has("turret_shadow"):
-		_part(on, "turret_shadow", frame_of(unit.aim, 32), _gun_place())
+		_part(on, "turret_shadow", frame_of(gun, steps), _gun_place())
 
 
 func _draw() -> void:
 	if unit.def.foot:
 		_part(self, "body", _soldier_frame())
 		return
-	_part(self, "body", frame_of(hull, 32))
+	var ahead := Iso.to_screen(Vector2.from_angle(hull)).normalized() * rock
+	_part(self, "body", frame_of(hull, steps), ahead * 0.6)
 	if look.has("turret"):
 		var kick := Vector2.ZERO
 		if unit.fired < 0.16:
-			kick = -Iso.to_screen(Vector2.from_angle(unit.aim)).normalized() * 6.0 * (1.0 - unit.fired / 0.16)
-		_part(self, "turret", frame_of(unit.aim, 32), _gun_place() + kick)
+			kick = -Iso.to_screen(Vector2.from_angle(gun)).normalized() * 6.0 * (1.0 - unit.fired / 0.16)
+		_part(self, "turret", frame_of(gun, steps), _gun_place() + kick + ahead)

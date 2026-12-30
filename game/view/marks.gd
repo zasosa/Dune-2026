@@ -26,7 +26,7 @@ func _draw() -> void:
 		if game.selected.has(u) or game.hovered == u or u.hp < u.max_hp() * 0.99:
 			var b := Art.unit_box(u.kind)
 			var w := 30.0 if u.def.foot else 52.0
-			var at := Iso.to_screen(u.pos) + Vector2(-w / 2, b.position.y - 7)
+			var at := Iso.to_screen(u.at()) + Vector2(-w / 2, b.position.y - 7)
 			_bar(at, w, u.hp / u.max_hp())
 			if u.kind == "harvester" and u.side == game.me:
 				_bar(at + Vector2(0, 6), w, u.cargo / Catalog.FULL_LOAD, Color(1.0, 0.6, 0.15))

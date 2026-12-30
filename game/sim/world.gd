@@ -19,6 +19,10 @@ signal paved
 signal wormsign(worm: Worm, prey: Unit)
 signal worm_strikes(worm: Worm)
 
+const LAG := 0.14                     ## seconds the picture runs behind
+const PULL := 4.0                     ## speeding up and braking, tiles per second squared
+const BRAKE := 5.0
+
 var map: Dictionary
 var size := 0
 var terrain: PackedStringArray
@@ -121,7 +125,7 @@ func swallow(u: Unit) -> void:
 	_leave_door(u)
 	units.erase(u)
 	unit_removed.emit(u)
-	notice.emit(u.side, "A sandworm swallowed your %s" % u.def.name, "")
+	notice.emit(u.side, "A sandworm swallowed your %s" % u.def.name, "say:swallowed")
 	_check_end()
 
 
@@ -168,6 +172,8 @@ func add_unit(kind: String, side: Side, cell: Vector2i) -> Unit:
 	u.next = cell
 	u.goal = cell
 	u.pos = Iso.center(cell)
+	u.shown = u.pos
+	u.before = u.pos
 	u.claim = navs[kind].box_at(cell)
 	u.patience = rng.randf_range(0.2, 0.5)
 	if kind == "harvester":
@@ -343,6 +349,36 @@ func order_unload(group: Array[Unit], b: Building) -> void:
 			_queue_at(u, b)
 
 
+## The picture follows the unit softly. The claim covers both, so the picture has its place for itself.
+func _follow(u: Unit, dt: float) -> void:
+	u.before = u.shown
+	if u.shown == u.pos:
+		if not u.moving():
+			u.speed = 0.0
+		return
+	u.shown = u.shown.lerp(u.pos, 1.0 - exp(-dt / LAG))
+	if u.shown.distance_to(u.pos) < 0.004:
+		u.shown = u.pos
+	var nav: Nav = navs[u.kind]
+	var near := nav.box_at(u.next)
+	if u.moving():
+		near = near.merge(Rect2(nav.box.position + Iso.to_screen(u.pos), nav.box.size))
+	u.claim = near.merge(Rect2(nav.box.position + Iso.to_screen(u.shown), nav.box.size))
+
+
+## How fast it may still be so that it comes to rest, or takes the next corner, in time.
+func _pace(u: Unit, top: float, left: float) -> float:
+	var out := 0.0
+	if not u.path.is_empty():
+		if u.jam < 0 and left < 0.5:
+			var nav: Nav = navs[u.kind]
+			u.jam = 0 if claims_hit(nav.box_at(u.next).merge(nav.box_at(u.path[0])), u).is_empty() else 1
+		if u.jam < 1:
+			var bend := absf(angle_difference(Vector2(u.next - u.cell).angle(), Vector2(u.path[0] - u.next).angle()))
+			out = top * (1.0 if bend < 0.1 else 0.85 if bend < 0.9 else 0.5 if bend < 1.7 else 0.15)
+	return minf(top, maxf(0.3, sqrt(out * out + 2.0 * u.def.get("brake", BRAKE) * left)))
+
+
 func _step(u: Unit, dt: float) -> void:
 	if u.path.is_empty() and not u.moving():
 		# the way ended early because of a crowd: try again from here
@@ -368,13 +404,16 @@ func _step(u: Unit, dt: float) -> void:
 				u.path.clear()
 			return
 		if not _turn(u, Vector2(to - u.cell).angle(), dt):
+			u.speed = 0.0
 			return
 		var area := nav.box_at(u.cell).merge(nav.box_at(to))
 		var hit := claims_hit(area, u)
 		if not hit.is_empty():
+			u.speed = 0.0
 			_blocked(u, hit, dt)
 			return
 		u.path.remove_at(0)
+		u.jam = -1
 		u.next = to
 		u.claim = area
 		u.stuck = 0.0
@@ -385,7 +424,10 @@ func _step(u: Unit, dt: float) -> void:
 		speed *= 0.85
 	_turn(u, (goal - u.pos).angle(), dt)
 	var left := u.pos.distance_to(goal)
-	var go := minf(speed * dt, left)
+	var pace := _pace(u, speed, left)
+	u.speed = pace if u.speed > pace else minf(pace, u.speed + u.def.get("pull", PULL) * dt)
+	var go := minf(u.speed * dt + u.over, left)
+	u.over = clampf(u.speed * dt + u.over - go, 0.0, 0.1)
 	u.walked += go
 	u.pos = u.pos.move_toward(goal, go)
 	if left - go < 0.001:
@@ -965,9 +1007,9 @@ func _produce(side: Side, dt: float) -> void:
 			if job.kind == "upgrade":
 				side.upgraded = true
 				line.pop_front()
-				notice.emit(side, "Construction Yard upgraded", "creditup")
+				notice.emit(side, "Construction Yard upgraded", "say:upgraded")
 			elif from == "yard":
-				notice.emit(side, "%s ready to place" % def.name, "creditup")
+				notice.emit(side, "%s ready to place" % def.name, "creditup" if Catalog.SLABS.has(job.kind) else "say:built")
 
 
 func _deliver(side: Side, makers: Array, line: Array) -> void:
@@ -991,7 +1033,7 @@ func _deliver(side: Side, makers: Array, line: Array) -> void:
 				if place_at.x >= 0:
 					u.order = Unit.Order.MOVE
 					send(u, place_at)
-			notice.emit(side, "%s ready" % u.def.name, "")
+			notice.emit(side, "%s ready" % u.def.name, "say:harvester_ready" if kind == "harvester" else "say:unit_ready")
 			return
 		for o in hit:
 			if o.side == side and o.parked() and o.order != Unit.Order.HARVEST:
@@ -1388,6 +1430,7 @@ func step(dt: float) -> void:
 			_harvest(u, dt)
 		_fight(u, dt)
 		_step(u, dt)
+		_follow(u, dt)
 	_fly(dt)
 	for w in worms:
 		w.step(dt)

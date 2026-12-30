@@ -57,11 +57,11 @@
   "powerplant": {
    "frame": [
     592,
-    584
+    592
    ],
    "anchor": [
     216.0,
-    456.0
+    464.0
    ],
    "footprint": [
     2,
@@ -74,9 +74,28 @@
    "exit_rows": 0,
    "opaque": [
     13,
-    7,
+    8,
     417,
-    568
+    576
+   ],
+   "anim": [
+    {
+     "sheet": "powerplant_wheel.png",
+     "frame": [
+      298,
+      300
+     ],
+     "columns": 8,
+     "frames": 24,
+     "fps": 16,
+     "at": [
+      68,
+      6
+     ],
+     "loop": "cycle",
+     "when": "wind",
+     "note": "24 steps make a sixth of a turn, so the last leads back to the first; advance by the wind"
+    }
    ]
   },
   "gunpost": {

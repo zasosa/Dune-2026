@@ -38,7 +38,10 @@ var site := Vector2i(-99, -99)         ## chosen place that own units are still 
 var site_wait := 0.0
 var _smoke := 0.0
 var scars := Scars.new()
+var dust := Dust.new()
 var _alarm := -99.0
+var _low := false
+var _broke := false
 var _last_click := -9.0
 var _last_group := [-1, -9.0]
 
@@ -79,10 +82,16 @@ func _ready() -> void:
 	world.notice.connect(func(s: Side, text: String, snd: String):
 		if s == me:
 			hud.say(text)
-			sound.play(snd))
+			if snd.begins_with("say:"):
+				sound.report(snd.substr(4), 8.0)
+			else:
+				sound.play(snd))
 	world.under_attack.connect(_on_attacked)
 	world.finished.connect(_on_finished)
-	world.defeated.connect(func(s: Side): hud.say("%s is defeated" % Catalog.HOUSES[s.house].name, 8.0))
+	world.defeated.connect(func(s: Side): 
+		hud.say("%s is defeated" % Catalog.HOUSES[s.house].name, 8.0)
+		if s != me:
+			sound.report("enemy_beaten"))
 	var map := load_map(map_name)
 	ground.setup(map)
 	add_child(ground)
@@ -127,6 +136,11 @@ func _ready() -> void:
 	add_child(floor_)
 	scars.world = world
 	add_child(scars)
+	dust.z_index = -48
+	add_child(dust)
+	var tracks := Tracks.new()
+	tracks.game = self
+	add_child(tracks)
 	for w in world.worms:
 		var v := WormView.new()
 		v.setup(w, self)
@@ -170,6 +184,7 @@ func _process(dt: float) -> void:
 		sound.wind(wind.strength)
 	ground.show_area(camera.area())
 	_wait_for_site(dt)
+	_watch_base()
 	selected = selected.filter(func(u): return u.alive)
 	if chosen and not chosen.alive:
 		chosen = null
@@ -185,11 +200,8 @@ func _process(dt: float) -> void:
 				high.add_child(Fx.make("smoke", at, 0.8, 11.0, 14.0))
 		for u in world.units:
 			if u.job == "fill" and u.kind == "harvester":
-				var puff := Fx.make("dust", Iso.to_screen(u.pos) + Iso.to_screen(Vector2.from_angle(u.facing)) * 0.5, 0.7, 14.0)
-				puff.self_modulate = Color(1.0, 0.66, 0.42)
-				low.add_child(puff)
-			elif u.moving() and not u.def.foot and world.terrain[u.cell.y][u.cell.x] == "s":
-				low.add_child(Fx.make("dust", Iso.to_screen(u.pos - Vector2.from_angle(u.facing) * 0.35), 0.55, 14.0))
+				for k in 4:
+					dust.puff(Iso.to_screen(u.at() + Vector2.from_angle(u.facing + randf_range(-0.7, 0.7)) * 0.55), Vector2(randf_range(-16, 16), randf_range(-26, -8)), randf_range(22, 40), 1.2, Color(0.95, 0.52, 0.22))
 
 
 # ---------------------------------------------------------------- what the rules report
@@ -214,6 +226,7 @@ func _on_wormsign(w: Worm, prey: Unit) -> void:
 	if prey.side == me:
 		hud.say("Wormsign! Get your %s onto rock" % prey.def.name, 6.0, true)
 		sound.play("wormsign", 0.15, 2.0)
+		sound.report("wormsign", 10.0)
 		hud.radar.ping = prey.pos
 		hud.radar.ping_age = 0.0
 
@@ -224,7 +237,9 @@ func _on_unit_gone(u: Unit) -> void:
 	if u.swallowed:
 		v.sink()
 		return
-	var at := Iso.to_screen(u.pos)
+	var at := Iso.to_screen(u.shown)
+	if u.side == me:
+		sound.report("unit_lost", 10.0)
 	if u.def.foot:
 		var finished: bool = v.look.has("fall")
 		for part: String in ["fall_shadow", "fall"] if finished else ["body"]:
@@ -253,7 +268,7 @@ func _on_unit_gone(u: Unit) -> void:
 
 func _on_building(b: Building) -> void:
 	var v := BuildingView.new()
-	v.setup(b)
+	v.setup(b, self)
 	building_views[b] = v
 	actors.add_child(v)
 	if world.time > 0.0:
@@ -280,8 +295,10 @@ func _on_building_gone(b: Building, sold: bool) -> void:
 	sound.play("boomlarge", _far(b.middle()))
 	if b.side == me:
 		hud.say("%s destroyed" % b.def.name, 4.0, true)
+		sound.report("building_lost")
 	else:
 		hud.say("%s %s destroyed" % [Catalog.HOUSES[b.side.house].name, b.def.name])
+		sound.report("enemy_building", 12.0)
 
 
 func _on_fired(from: Vector2, s: Dictionary) -> void:
@@ -289,7 +306,7 @@ func _on_fired(from: Vector2, s: Dictionary) -> void:
 	if s.by is Unit and unit_views.has(s.by):
 		var tip: Vector2 = unit_views[s.by].muzzle()
 		if tip != Vector2.INF:
-			s.shift = Iso.to_screen(s.by.pos) + tip - at       # the shot starts at the barrel's tip
+			s.shift = Iso.to_screen(s.by.at()) + tip - at       # the shot starts at the barrel's tip
 			at += s.shift
 	high.add_child(Fx.make("flash", at, {"bullet": 0.5, "shell": 1.0, "rocket": 0.8}[s.kind], 26.0))
 	sound.play({"bullet": "shotrifle", "shell": "shotcannon", "rocket": "shotrocket"}[s.kind], _far(from))
@@ -310,13 +327,14 @@ func _on_attacked(side: Side, where: Vector2) -> void:
 	if side == me and world.time - _alarm > 12.0 and _far(where) > 0.0:
 		_alarm = world.time
 		hud.say("Under attack", 4.0, true)
+		sound.report("harvester_attacked" if world.units.any(func(u): return u.kind == "harvester" and u.side == me and u.pos == where) else "base_attacked")
 		hud.map_ping(where)
 
 
 func _on_finished(winner: Side) -> void:
 	placing = ""
 	tool = ""
-	get_tree().create_timer(1.5).timeout.connect(func(): hud.show_end(winner == me))
+	get_tree().create_timer(1.5).timeout.connect(func(): hud.show_end(winner == me); sound.report("won" if winner == me else "lost"))
 
 
 # ---------------------------------------------------------------- the player
@@ -336,7 +354,7 @@ func _under(p: Vector2) -> RefCounted:
 	var best_d := INF
 	for u in world.units:
 		var b := Art.unit_box(u.kind)
-		var r := Rect2(b.position + Iso.to_screen(u.pos), b.size)
+		var r := Rect2(b.position + Iso.to_screen(u.shown), b.size)
 		if r.has_point(p) and r.get_center().distance_to(p) < best_d:
 			best = u
 			best_d = r.get_center().distance_to(p)
@@ -418,7 +436,35 @@ func select(list: Array) -> void:
 	selected.assign(list)
 	chosen = null
 	if not selected.is_empty():
-		sound.play("ackselect")
+		_answer("select")
+
+
+## The kind of unit that is most common in the selection answers.
+func _answer(act: String) -> void:
+	var count := {"soldier": 0, "vehicle": 0, "harvester": 0}
+	for u in selected:
+		count["harvester" if u.kind == "harvester" else "soldier" if u.def.foot else "vehicle"] += 1
+	var group: String = "vehicle"
+	for g: String in count:
+		if count[g] > count[group]:
+			group = g
+	if act == "gather" and count.harvester > 0:
+		group = "harvester"
+	elif group == "harvester" and act == "attack":
+		act = "move"
+	sound.reply(me.house, group, act)
+
+
+## Reports that follow from the state of the base.
+func _watch_base() -> void:
+	var low := me.low_power()
+	if low and not _low:
+		sound.report("low_power", 20.0)
+	_low = low
+	var broke: bool = me.lines.values().any(func(l): return not l.is_empty() and l[0].waiting)
+	if broke and not _broke:
+		sound.report("no_credits", 30.0)
+	_broke = broke
 
 
 func _finish_drag(add: bool) -> void:
@@ -483,7 +529,9 @@ func order_at(p: Vector2) -> void:
 			marks.pulse(Iso.center_on_screen(tile), Color(0.6, 1, 0.6))
 		return
 	var what := _under(p)
+	var act := "move"
 	if what and what.side != me:
+		act = "attack"
 		world.order_attack(selected, what)
 		marks.pulse(Iso.to_screen(what.middle()), Color(1, 0.3, 0.2))
 		var others := selected.filter(func(u): return u.def.damage <= 0)
@@ -493,6 +541,7 @@ func order_at(p: Vector2) -> void:
 		world.order_unload(selected, what)
 	elif world.ember.has(tile) and selected.any(func(u): return u.kind == "harvester"):
 		world.order_harvest(selected, tile)
+		act = "gather"
 		var rest := selected.filter(func(u): return u.kind != "harvester")
 		if not rest.is_empty():
 			world.order_move(rest, tile)
@@ -500,7 +549,7 @@ func order_at(p: Vector2) -> void:
 	else:
 		world.order_move(selected, tile.clamp(Vector2i.ONE, Vector2i.ONE * (world.size - 2)))
 		marks.pulse(Iso.center_on_screen(tile), Color(0.6, 1, 0.6))
-	sound.play("ackmove")
+	_answer(act)
 
 
 func _use_tool() -> void:
@@ -514,7 +563,7 @@ func _use_tool() -> void:
 			else:
 				world.order_move(army(), mouse_tile().clamp(Vector2i.ONE, Vector2i.ONE * (world.size - 2)), true)
 				marks.pulse(Iso.center_on_screen(mouse_tile()), Color(1, 0.5, 0.2))
-			sound.play("ackmove")
+			_answer("attack")
 		"sell":
 			if what is Building and what.side == me:
 				hud.say("%s sold" % what.def.name)

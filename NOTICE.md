@@ -5,3 +5,6 @@ menu pictures are cut from pictures supplied by the project's owner; vehicles an
 
 It runs on the Godot Engine 4.8 (MIT licence, see `GODOT-LICENSE.txt` and `GODOT-COPYRIGHT.txt`) and uses the font
 Barlow Condensed (SIL Open Font License, see `OFL.txt`).
+
+The voices were made for this game with the Kokoro speech model (model and voices Apache License 2.0,
+https://github.com/hexgrad/kokoro) by `tools/make_voices.py`. The music was composed for it by `tools/make_music.py`.

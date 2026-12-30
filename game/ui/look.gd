@@ -85,6 +85,13 @@ static func sound_settings(sound: Sound) -> Control:
 	v.add_theme_constant_override("separation", 10)
 	v.add_child(slider("Music", sound.music_level, func(x): sound.music_level = x; sound.apply()))
 	v.add_child(slider("Sounds", sound.sound_level, func(x): sound.sound_level = x; sound.apply(); sound.play("menuclick")))
+	v.add_child(slider("Voices", sound.voice_level, func(x): sound.voice_level = x; sound.apply(); sound.reply("i", "soldier", "select")))
+	var files := HBoxContainer.new()
+	files.add_theme_constant_override("separation", 8)
+	files.add_child(button("Next track", sound.next, 22))
+	files.add_child(button("My music", func(): OS.shell_open(ProjectSettings.globalize_path(Sound.MUSIC)), 22))
+	files.add_child(button("My sounds", func(): OS.shell_open(ProjectSettings.globalize_path(Sound.SOUNDS)), 22))
+	v.add_child(files)
 	v.add_child(button("Full screen on or off", func():
 		var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN), 22))

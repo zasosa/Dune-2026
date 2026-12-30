@@ -1,8 +1,10 @@
-New look: the buildings and vehicles of all four houses are repainted, weathered and dusty, with sand piled at the walls. Concrete is worn and sand blows across it. Spice, rock needles and the sandworm are newly painted, and battles leave craters and scorch marks.
+Units speed up, brake and turn smoothly, take corners in curves, recoil when they fire and leave tracks and dust in the sand.
 
-All seven maps have new terrain with dunes, broken cliffs and mountains.
+Buildings move: the Fremen wind wheel turns with the wind, and radar dishes, cranes and lamps are at work while there is power.
 
-The desert is calm most of the time now. Every few minutes wind comes up for about half a minute, with blowing sand, whirlwinds and sound. It can still be switched off in the settings.
+Your units answer your orders, and an announcer reports what happens. There are five new pieces of desert music.
+
+Settings has two folders for your own files. Music in "My music" (.ogg, .mp3, .wav) is played instead of the game's. Files in "My sounds" (.wav, .ogg, .mp3, .voc) replace sounds and voices by name; the list of names is in the READ ME file there.
 
 This is a free fan project and has no connection to the owners of Dune.
 

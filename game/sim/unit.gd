@@ -8,6 +8,11 @@ var kind := ""
 var side: Side
 var def: Dictionary
 var pos := Vector2.ZERO              ## where it stands, in tiles
+var shown := Vector2.ZERO            ## where it is drawn: follows pos a moment later, which rounds off corners
+var before := Vector2.ZERO           ## the same one step earlier
+var speed := 0.0                     ## tiles per second right now
+var over := 0.0                      ## way left over from the step that reached a tile
+var jam := -1                        ## is the tile after the next one taken? -1 not looked yet
 var cell := Vector2i.ZERO
 var next := Vector2i.ZERO            ## tile it is driving to; same as cell when standing
 var claim := Rect2()                 ## screen area nobody else may enter
@@ -48,6 +53,11 @@ func moving() -> bool:
 
 func parked() -> bool:
 	return next == cell and path.is_empty()
+
+
+## Where to draw it between two steps of the rules.
+func at() -> Vector2:
+	return before.lerp(shown, Engine.get_physics_interpolation_fraction())
 
 
 func middle() -> Vector2:

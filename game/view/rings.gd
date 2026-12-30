@@ -11,9 +11,9 @@ func _process(_dt: float) -> void:
 
 func _draw() -> void:
 	for u in game.selected:
-		_ring(Iso.to_screen(u.pos), 0.30 if u.def.foot else (0.62 if u.kind == "harvester" else 0.5), Color(0.75, 1.0, 0.65))
+		_ring(Iso.to_screen(u.at()), 0.30 if u.def.foot else (0.62 if u.kind == "harvester" else 0.5), Color(0.75, 1.0, 0.65))
 	if game.hovered is Unit and not game.selected.has(game.hovered):
-		_ring(Iso.to_screen(game.hovered.pos), 0.30 if game.hovered.def.foot else 0.5, Color(1, 1, 1, 0.5) if game.hovered.side == game.me else Color(1, 0.35, 0.25, 0.8))
+		_ring(Iso.to_screen(game.hovered.at()), 0.30 if game.hovered.def.foot else 0.5, Color(1, 1, 1, 0.5) if game.hovered.side == game.me else Color(1, 0.35, 0.25, 0.8))
 
 
 func _ring(at: Vector2, tiles: float, color: Color) -> void:
