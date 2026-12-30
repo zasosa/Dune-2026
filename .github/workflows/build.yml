@@ -151,7 +151,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: macos, path: out/* }
   release:
-    if: github.ref_type == 'tag'
+    if: github.ref_type == 'tag' || contains(github.event.head_commit.message, '[release]')
     needs: [data, linux, windows, macos]
     runs-on: ubuntu-24.04
     permissions: { contents: write }
@@ -159,5 +159,5 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { path: got }
-      - run: rm -rf got/data got/program-* && gh release create "$GITHUB_REF_NAME" got/*/* --title "Sunrift ${{ needs.data.outputs.version }}" --notes-file packaging/release-notes.md
+      - run: rm -rf got/data got/program-* && gh release create "v${{ needs.data.outputs.version }}" got/*/* --target "$GITHUB_SHA" --title "Sunrift ${{ needs.data.outputs.version }}" --notes-file packaging/release-notes.md
         env: { GH_TOKEN: '${{ github.token }}' }
