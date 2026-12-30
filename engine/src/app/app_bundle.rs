@@ -58,6 +58,9 @@ pub fn own_game_folder() -> Option<PathBuf> {
 /// The app's data folder, when this process runs from the app bundle or the
 /// AppImage.
 fn data_folder() -> Option<PathBuf> {
+    if ships_game_data() {
+        return crate::util::config::default_settings_dir().ok();
+    }
     let executable = std::env::current_exe().ok()?;
     if cfg!(target_os = "macos") {
         in_app_bundle(&executable)
@@ -71,6 +74,15 @@ fn data_folder() -> Option<PathBuf> {
     } else {
         None
     }
+}
+
+/// Sunrift: whether the program was installed with its own game data. It then
+/// works in its data folder on every system, wherever it was started from,
+/// and never asks for another game's folder.
+fn ships_game_data() -> bool {
+    std::env::current_exe().is_ok_and(|executable| {
+        crate::util::config::sunrift_data_dir(&executable).is_some()
+    })
 }
 
 /// The app bundle (macOS) or AppImage file (Linux) this process runs from:
@@ -203,6 +215,9 @@ mod first_launch {
     /// folder, asking until it does. Returns false when the player quits.
     /// Call it on the main thread from the event loop.
     pub fn ensure_game_folder() -> bool {
+        if super::ships_game_data() {
+            return true;
+        }
         let asked = (|| -> Result<bool> {
             if std::env::var_os("VERA20K_GAME_DIR").is_some_and(|p| !p.is_empty()) {
                 return Ok(true);

@@ -54,9 +54,10 @@ jobs:
           chmod +x out/*.AppImage
           for run in "/usr/bin/sunrift" "$(ls $PWD/out/*.AppImage)"; do
             export HOME=$(mktemp -d)
-            (cd / && APPIMAGE_EXTRACT_AND_RUN=1 timeout 40 xvfb-run -a "$run") > run.txt 2>&1 && code=0 || code=$?
+            (cd / && APPIMAGE_EXTRACT_AND_RUN=1 timeout 60 xvfb-run -a "$run") > run.txt 2>&1 && code=0 || code=$?
             find $HOME -name ra2.log -exec grep -E 'GPU initialized|ERROR| E |Main-menu' {} \; | cut -c1-240
-            [ $code = 124 ] || { tail -40 run.txt; echo "$run ended with code $code"; exit 1; }
+            grep -rqs 'Main-menu shell chrome atlas' $HOME || code="$code without a main menu"
+            [ "$code" = 124 ] || { tail -40 run.txt; echo "$run ended with code $code"; exit 1; }
           done
       - uses: actions/upload-artifact@v4
         with: { name: linux, path: out/* }
@@ -103,10 +104,11 @@ jobs:
           if ($r.ExitCode) { throw "setup exit code $($r.ExitCode)" }
           if (-not (Test-Path "$env:RUNNER_TEMP\Sunrift\SunriftData\sunrift.json")) { throw 'game data is missing' }
           $g = Start-Process "$env:RUNNER_TEMP\Sunrift\Sunrift.exe" -PassThru
-          Start-Sleep 30
+          Start-Sleep 60
           Get-ChildItem "$env:LOCALAPPDATA\Sunrift" -Recurse -Filter ra2.log -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_ -Tail 40 }
-          if ($g.HasExited -and $g.ExitCode) { throw "Sunrift ended with code $($g.ExitCode)" }
-          if (-not $g.HasExited) { Stop-Process $g }
+          if ($g.HasExited) { throw "Sunrift ended with code $($g.ExitCode)" }
+          if (-not (Select-String -Quiet 'Main-menu shell chrome atlas' "$env:LOCALAPPDATA\Sunrift\logs\ra2.log")) { throw 'the main menu did not open' }
+          Stop-Process $g
       - uses: actions/upload-artifact@v4
         with: { name: windows, path: out/* }
   macos-program:
@@ -114,7 +116,7 @@ jobs:
     strategy:
       matrix:
         include:
-          - { target: aarch64-apple-darwin, os: macos-15 }
+          - { target: aarch64-apple-darwin, os: macos-15-intel }
           - { target: x86_64-apple-darwin, os: macos-15-intel }
     runs-on: ${{ matrix.os }}
     env: { MACOSX_DEPLOYMENT_TARGET: '11.0' }
@@ -129,7 +131,7 @@ jobs:
         with: { name: 'program-${{ matrix.target }}', path: 'engine/target/${{ matrix.target }}/release/vera20k', retention-days: 3 }
   macos:
     needs: [data, macos-program]
-    runs-on: macos-15
+    runs-on: macos-15-intel   # the pool of Apple-chip runners is often full
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -142,8 +144,9 @@ jobs:
         run: |
           hdiutil attach -quiet -mountpoint /tmp/disk out/*.dmg && cp -R /tmp/disk/Sunrift.app /Applications/ && hdiutil detach -quiet /tmp/disk
           /Applications/Sunrift.app/Contents/MacOS/Sunrift > run.txt 2>&1 & pid=$!
-          sleep 25; tail -40 run.txt; find ~/Library/Application\ Support/Sunrift -name ra2.log -exec tail -40 {} \; || true
+          sleep 60; tail -40 run.txt; find ~/Library/Application\ Support/Sunrift -name ra2.log -exec tail -40 {} \; || true
           kill -0 $pid
+          grep -q 'Main-menu shell chrome atlas' ~/Library/Application\ Support/Sunrift/logs/ra2.log
           kill $pid
       - uses: actions/upload-artifact@v4
         with: { name: macos, path: out/* }
