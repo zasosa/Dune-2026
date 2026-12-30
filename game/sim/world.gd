@@ -1155,7 +1155,7 @@ func _fight(u: Unit, dt: float) -> void:
 	if near and u.reload <= 0.0 and absf(angle_difference(u.aim, angle)) < 0.12:
 		u.reload = u.def.reload * rng.randf_range(0.92, 1.08)
 		u.fired = 0.0
-		_shoot(u.side, u.pos, u.target, u.def, 14.0 if u.def.foot else 26.0, 0.25 if u.def.foot else 0.55)
+		_shoot(u.side, u.pos, u.target, u.def, 14.0 if u.def.foot else 26.0, 0.25 if u.def.foot else 0.55, u)
 
 
 ## An open tile near the target from which it can be hit.
@@ -1187,12 +1187,12 @@ func _guard(b: Building, dt: float) -> void:
 		b.reload = 0.3
 
 
-func _shoot(side: Side, from: Vector2, what: RefCounted, def: Dictionary, height: float, muzzle: float) -> void:
+func _shoot(side: Side, from: Vector2, what: RefCounted, def: Dictionary, height: float, muzzle: float, by: Unit = null) -> void:
 	var to: Vector2 = what.middle()
 	var dir := (to - from).normalized()
 	var speed: float = {"bullet": 26.0, "shell": 15.0, "rocket": 8.5}[def.shot]
 	var a := from + dir * muzzle
-	var shot := {side = side, from = a, to = to, target = what, damage = def.damage, kind = def.shot, height = height, age = 0.0, flight = maxf(0.05, a.distance_to(to) / speed)}
+	var shot := {side = side, from = a, to = to, target = what, damage = def.damage, kind = def.shot, height = height, by = by, shift = Vector2.ZERO, age = 0.0, flight = maxf(0.05, a.distance_to(to) / speed)}
 	shots.append(shot)
 	fired.emit(a, shot)
 

@@ -27,33 +27,61 @@ static func frame_of(angle: float, steps: int) -> int:
 	return posmod(roundi((angle + PI * 0.75) / TAU * steps), steps)
 
 
-func _part(part: String, frame: int, push := Vector2.ZERO) -> void:
+func _part(on: CanvasItem, part: String, frame: int, push := Vector2.ZERO) -> void:
 	var l: Array = look[part]
 	var size: Vector2 = l[1]
 	@warning_ignore("integer_division")
 	var from := Vector2(frame % l[3], frame / l[3]) * size
-	draw_texture_rect_region(l[0], Rect2((l[2] + push) * art.scale, size * art.scale), Rect2(from, size))
+	on.draw_texture_rect_region(l[0], Rect2((l[2] + push) * art.scale, size * art.scale), Rect2(from, size))
+
+
+func _soldier_frame() -> int:
+	var f := frame_of(unit.facing, 8)
+	if art.has("clockwise"):                 # one row per facing: stand, fire, six steps
+		if unit.fired < 0.3 and unit.parked():
+			return f * 8 + 1
+		return f * 8 + (2 + int(unit.walked * 5.0) % 6 if unit.moving() else 0)
+	f = posmod(-f, 8)
+	if unit.fired < 0.35 and unit.parked():
+		return 56 + f * 2 + (0 if unit.fired < 0.15 else 1)
+	return 8 + f * 6 + int(unit.walked * 5.0) % 6 if unit.moving() else f
+
+
+## Where the gun sits, which on some vehicles is not the middle of the hull.
+func _gun_place() -> Vector2:
+	if not art.has("turret_offset"):
+		return Vector2.ZERO
+	var o: Array = art.turret_offset[frame_of(unit.facing, 32)]
+	return Vector2(o[0], o[1])
+
+
+## Tip of the barrel relative to the unit, or INF if the picture does not say.
+func muzzle() -> Vector2:
+	if not art.has("muzzle"):
+		return Vector2.INF
+	var tips: Array = art.muzzle[frame_of(unit.facing, 8) if unit.def.foot else frame_of(unit.aim, 32)]
+	var tip: Array = tips.pick_random()
+	return (Vector2(tip[0], tip[1]) + _gun_place()) * art.scale
+
+
+## Drawn by the common shadow layer, so shadows never add up.
+func draw_shadow(on: CanvasItem) -> void:
+	on.draw_set_transform(position)
+	if unit.def.foot:
+		_part(on, "body_shadow", _soldier_frame())
+		return
+	_part(on, "body_shadow", frame_of(unit.facing, 32))
+	if look.has("turret_shadow"):
+		_part(on, "turret_shadow", frame_of(unit.aim, 32), _gun_place())
 
 
 func _draw() -> void:
 	if unit.def.foot:
-		var f := posmod(-frame_of(unit.facing, 8), 8)
-		var n := f
-		if unit.fired < 0.35 and unit.parked():
-			n = 56 + f * 2 + (0 if unit.fired < 0.15 else 1)
-		elif unit.moving():
-			n = 8 + f * 6 + int(unit.walked * 5.0) % 6
-		_part("body_shadow", n)
-		_part("body", n)
+		_part(self, "body", _soldier_frame())
 		return
-	var hull := frame_of(unit.facing, 32)
-	_part("body_shadow", hull)
-	var gun := frame_of(unit.aim, 32)
-	if look.has("turret"):
-		_part("turret_shadow", gun)
-	_part("body", hull)
+	_part(self, "body", frame_of(unit.facing, 32))
 	if look.has("turret"):
 		var kick := Vector2.ZERO
 		if unit.fired < 0.16:
 			kick = -Iso.to_screen(Vector2.from_angle(unit.aim)).normalized() * 6.0 * (1.0 - unit.fired / 0.16)
-		_part("turret", gun, kick)
+		_part(self, "turret", frame_of(unit.aim, 32), _gun_place() + kick)

@@ -95,6 +95,9 @@ func _ready() -> void:
 	marks.game = self
 	marks.z_index = 60
 	add_child(marks)
+	var shadows := Shadows.new()
+	shadows.game = self
+	add_child(shadows)
 	var rings := Rings.new()
 	rings.game = self
 	rings.z_index = -40
@@ -195,9 +198,14 @@ func _on_unit_gone(u: Unit) -> void:
 		f.size = body[1]
 		f.offset = body[2]
 		f.cols = body[3]
-		f.from = 72
-		f.count = 6
-		f.rate = 12.0
+		if v.art.has("clockwise"):           # no falling frames: the standing one tips over
+			f.zoom = v.art.scale
+			f.from = UnitView.frame_of(u.facing, 8) * 8
+			f.create_tween().tween_property(f, "rotation", 1.45, 0.35).set_ease(Tween.EASE_IN)
+		else:
+			f.from = 72
+			f.count = 6
+			f.rate = 12.0
 		f.linger = 5.0
 		f.position = at
 		low.add_child(f)
@@ -242,6 +250,11 @@ func _on_building_gone(b: Building, sold: bool) -> void:
 
 func _on_fired(from: Vector2, s: Dictionary) -> void:
 	var at := Iso.to_screen(from) - Vector2(0, s.height)
+	if s.by is Unit and unit_views.has(s.by):
+		var tip: Vector2 = unit_views[s.by].muzzle()
+		if tip != Vector2.INF:
+			s.shift = Iso.to_screen(s.by.pos) + tip - at       # the shot starts at the barrel's tip
+			at += s.shift
 	high.add_child(Fx.make("flash", at, {"bullet": 0.5, "shell": 1.0, "rocket": 0.8}[s.kind], 26.0))
 	sound.play({"bullet": "shotrifle", "shell": "shotcannon", "rocket": "shotrocket"}[s.kind], _far(from))
 

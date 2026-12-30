@@ -1,0 +1,21 @@
+{
+ "name": "harvester",
+ "facings": 32,
+ "columns": 8,
+ "order": "frame 0 drives up the screen, then clockwise in even 11.25 degree ground steps",
+ "scale": "double size, draw at 0.5",
+ "frame": [
+  376,
+  288
+ ],
+ "anchor": [
+  188.0,
+  178.0
+ ],
+ "ground_radius_tiles": 0.6,
+ "largest_opaque": [
+  233,
+  210
+ ],
+ "shadow_note": "white = shadow; combine hull and turret with max so the overlap is not darker"
+}

@@ -23,7 +23,7 @@ static func _place(s: Dictionary) -> Vector2:
 	var up: float = lerpf(s.height, 14.0, t)
 	if s.kind == "rocket":
 		up += sin(t * PI) * minf(40.0, s.flight * 40.0)
-	return p - Vector2(0, up)
+	return p - Vector2(0, up) + s.shift * (1.0 - t)
 
 
 func _draw() -> void:

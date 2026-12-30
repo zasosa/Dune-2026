@@ -160,8 +160,34 @@ def pack(fr, box, cols, path):
     return dict(size=[int(w), int(h)], corner=[int(x0) - 1, int(y0) - 1], cols=cols)
 
 
+def final_unit(h, n, path):
+    """Finished frames at double size. Points are kept relative to the anchor, the spot on the ground the unit turns around."""
+    d = json.load(open(f'{path}.json')); W, H = d['frame']; ax, ay = d['anchor']; cols = 8
+    def cut(f):
+        im = Image.open(f); a = np.asarray(im.convert('RGBA')) if im.mode != 'L' else np.dstack([np.zeros((*im.size[::-1], 3), np.uint8), np.asarray(im)])
+        return a.reshape(-1, H, cols, W, 4).swapaxes(1, 2).reshape(-1, H, W, 4)
+    soldier = n in SOLDIERS
+    parts = {'body': '', 'body_shadow': '_shadow'} if soldier else {'body': '_hull', 'body_shadow': '_hull_shadow', 'turret': '_turret', 'turret_shadow': '_turret_shadow'}
+    parts = {k: cut(path + v + '.png') for k, v in parts.items() if os.path.exists(path + v + '.png')}
+    size = .5 if soldier else .45                 # at .5 a tank's barrel would reach the next tile
+    o = dict(scale=size, sheets={}, clockwise=True)
+    for k, f in parts.items():
+        m = pack(f, bbox(f), cols, f'{OUT}/units/{h}_{n}_{k}.png'); m['offset'] = [m['corner'][0] - ax, m['corner'][1] - ay]; del m['corner']; o['sheets'][k] = m
+    x0, y0, x1, y1 = bbox(parts['body']); hw = max(ax - x0, x1 - ax); top, low = y0 - ay, y1 - ay
+    if 'turret' in parts:
+        off = np.array(d['turret_offset']); x0, y0, x1, y1 = bbox(parts['turret'])
+        hw = max(hw, ax - x0 - off[:, 0].min(), x1 - ax + off[:, 0].max()); top = min(top, y0 - ay + off[:, 1].min()); low = max(low, y1 - ay + off[:, 1].max())
+        o['turret_offset'] = d['turret_offset']
+    if 'muzzle' in d: o['muzzle'] = [[[px - ax, py - ay] for px, py in (m if isinstance(m[0], list) else [m])] for m in d['muzzle']]
+    o['box'] = [round(float(v) * size, 1) for v in (-hw, top, 2 * hw, low - top)]
+    icon(lift(h, *UNIT_CELL[n]), h, n)
+    return f'{h}_{n}', o
+
+
 def unit(job):
     h, n = job
+    path = f'{SRC}/final/{HOUSES[h]}/vehicles/{"soldier" if n == "rifleman" else n}'
+    if os.path.exists(path + '.json'): return final_unit(h, n, path)
     veh = n in VEHICLES
     src, turret, scale, down = VEHICLES[n] if veh else (SOLDIERS[n][0], False, *SOLDIERS[n][1:])
     fr = frames(f'{SRC}/sprites/{h}{src}.png'); half = len(fr) // 2
