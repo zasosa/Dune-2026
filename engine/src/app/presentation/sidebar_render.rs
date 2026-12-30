@@ -323,8 +323,12 @@ fn gdi_positions(
     return rules.map_or(allied, |rules| {
         rules.side_gdi_positions(current_sidebar_side(&match_state.sim_runtime, Some(rules)))
     });
+    // Sunrift: every house's panel is painted for the one position table.
     #[cfg(not(feature = "phobos"))]
-    allied
+    {
+        let _ = allied;
+        true
+    }
 }
 
 /// The `veraui.ini` layout of the local player's side, if the file gives it

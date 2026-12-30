@@ -298,7 +298,8 @@ impl SidebarChromeLayoutSpec {
     }
 
     pub fn for_theme(theme: SidebarTheme) -> Self {
-        Self::for_theme_and_positions(theme, matches!(theme, SidebarTheme::Allied))
+        // Sunrift: every house's panel is painted for the one position table.
+        Self::for_theme_and_positions(theme, true)
     }
 
     /// Phobos `[SOMESIDE] Sidebar.GDIPositions=`: the artwork theme and the

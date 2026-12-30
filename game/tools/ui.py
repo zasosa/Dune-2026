@@ -219,12 +219,12 @@ def loading(h,big):
     im=big.resize((800,600)).convert('RGBA'); c,acc=HOUSE[h]; im.alpha_composite(Image.new('RGBA',(800,600),(30,14,18,70))); d=ImageDraw.Draw(im); b=flag(h).resize((160,96),Image.LANCZOS); im.alpha_composite(b,(600,60)); return im
 def build(w,out):
     ramp=[(i,i,i) for i in range(256)]; ramp[1]=(190,140,84); ramp[2]=(125,90,64); ramp[3]=(150,110,70)
-    for n in 'isodes unitdes desert anim palette temperat isotem unittem unitsno isosno snow cameo mousepal grfxtxt mainmenu glsmd observer yrii radaryuri'.split(): w(n+'.pal',F.pal(ramp))
+    for n in 'isodes unitdes desert anim palette temperat isotem unittem unitsno isosno snow cameo mousepal grfxtxt mainmenu glsmd observer yrii'.split(): w(n+'.pal',F.pal(ramp))
     files,big=shell()
     for n,b in files.items(): w(n,b)
     for i,h in enumerate('TKIV'):
         s=sidebar(h); w(f'sidec0{i+1}.mix',F.mix(s)); w(f'sidec0{i+1}md.mix',F.mix(s)); w(f'flag{h.lower()}.pcx',pcx(flag(h)))
-        if i==0: [w(n,b) for n,b in s.items() if n in('darken.shp','sidebar.pal')]
+        if i==0: w('darken.shp',s['darken.shp'])   # the palettes stay inside each house's archive, a loose one would win over all four
         p,o=quant({'l':([loading(h,big)],True)}); w(f'load{h.lower()}.shp',F.shp(o['l'],800,600)); w(f'load{h.lower()}.pal',F.pal(p)); q=('ustates U usai','korea K japi','france F frai','germany G geri')[i].split(); w(f'ls800{q[0]}.shp',F.shp(o['l'],800,600)); w(f'mpls{q[1].lower()}.pal',F.pal(p)); w(q[2]+'.pcx',pcx(flag(h)))
     bar=np.zeros((12,150),np.uint8); bar[1:-1,1:-1]=np.linspace(18,29,10).astype(np.uint8)[:,None]; bar[0]=bar[-1]=31; bar[:,0]=bar[:,-1]=31; w('progbarm.shp',F.shp([bar],150,12))
     F.apng(cursors.frames(),os.path.join(out,'mouse.png'))
