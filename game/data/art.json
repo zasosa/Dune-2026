@@ -1500,6 +1500,7 @@
 }
 },
 "clockwise": true,
+"facings": 32,
 "turret_offset": [
 [
 0.0,
@@ -1880,6 +1881,7 @@
 }
 },
 "clockwise": true,
+"facings": 32,
 "turret_offset": [
 [
 0.0,
@@ -3156,6 +3158,7 @@
 }
 },
 "clockwise": true,
+"facings": 32,
 "turret_offset": [
 [
 16.7,
@@ -3514,6 +3517,7 @@
 }
 },
 "clockwise": true,
+"facings": 32,
 "box": [
 -52.6,
 -57.1,
@@ -3570,6 +3574,23 @@
 }
 },
 "clockwise": true,
+"facings": 8,
+"row": 8,
+"walk": [
+2,
+3,
+4,
+5,
+6,
+7
+],
+"fire": 1,
+"idle": [
+0
+],
+"cycle": 1.2,
+"idle_fps": 4,
+"fall": 6,
 "muzzle": [
 [
 [
@@ -3676,6 +3697,23 @@
 }
 },
 "clockwise": true,
+"facings": 8,
+"row": 8,
+"walk": [
+2,
+3,
+4,
+5,
+6,
+7
+],
+"fire": 1,
+"idle": [
+0
+],
+"cycle": 1.2,
+"idle_fps": 4,
+"fall": 6,
 "muzzle": [
 [
 [
@@ -3782,6 +3820,7 @@
 }
 },
 "clockwise": true,
+"facings": 32,
 "turret_offset": [
 [
 0.0,
@@ -4162,6 +4201,7 @@
 }
 },
 "clockwise": true,
+"facings": 32,
 "turret_offset": [
 [
 0.0,
@@ -5182,6 +5222,7 @@
 }
 },
 "clockwise": true,
+"facings": 32,
 "turret_offset": [
 [
 0.0,
@@ -5668,6 +5709,7 @@
 }
 },
 "clockwise": true,
+"facings": 32,
 "box": [
 -53.6,
 -63.9,
@@ -5724,6 +5766,23 @@
 }
 },
 "clockwise": true,
+"facings": 8,
+"row": 8,
+"walk": [
+2,
+3,
+4,
+5,
+6,
+7
+],
+"fire": 1,
+"idle": [
+0
+],
+"cycle": 1.2,
+"idle_fps": 4,
+"fall": 6,
 "muzzle": [
 [
 [
@@ -5830,6 +5889,23 @@
 }
 },
 "clockwise": true,
+"facings": 8,
+"row": 8,
+"walk": [
+2,
+3,
+4,
+5,
+6,
+7
+],
+"fire": 1,
+"idle": [
+0
+],
+"cycle": 1.2,
+"idle_fps": 4,
+"fall": 6,
 "muzzle": [
 [
 [
@@ -5936,6 +6012,7 @@
 }
 },
 "clockwise": true,
+"facings": 32,
 "turret_offset": [
 [
 0.0,
@@ -6316,6 +6393,7 @@
 }
 },
 "clockwise": true,
+"facings": 32,
 "turret_offset": [
 [
 0.0,
@@ -6824,6 +6902,7 @@
 }
 },
 "clockwise": true,
+"facings": 32,
 "turret_offset": [
 [
 0.0,
@@ -7182,6 +7261,7 @@
 }
 },
 "clockwise": true,
+"facings": 32,
 "box": [
 -53.1,
 -68.4,
@@ -7238,6 +7318,23 @@
 }
 },
 "clockwise": true,
+"facings": 8,
+"row": 8,
+"walk": [
+2,
+3,
+4,
+5,
+6,
+7
+],
+"fire": 1,
+"idle": [
+0
+],
+"cycle": 1.2,
+"idle_fps": 4,
+"fall": 6,
 "muzzle": [
 [
 [
@@ -7344,6 +7441,23 @@
 }
 },
 "clockwise": true,
+"facings": 8,
+"row": 8,
+"walk": [
+2,
+3,
+4,
+5,
+6,
+7
+],
+"fire": 1,
+"idle": [
+0
+],
+"cycle": 1.2,
+"idle_fps": 4,
+"fall": 6,
 "muzzle": [
 [
 [
@@ -7450,6 +7564,7 @@
 }
 },
 "clockwise": true,
+"facings": 32,
 "turret_offset": [
 [
 0.0,
@@ -7830,6 +7945,7 @@
 }
 },
 "clockwise": true,
+"facings": 32,
 "turret_offset": [
 [
 0.0,
@@ -10364,6 +10480,7 @@
 }
 },
 "clockwise": true,
+"facings": 32,
 "muzzle": [
 [
 [
@@ -10720,6 +10837,7 @@
 }
 },
 "clockwise": true,
+"facings": 32,
 "box": [
 -54.5,
 -57.6,
@@ -10776,6 +10894,23 @@
 }
 },
 "clockwise": true,
+"facings": 8,
+"row": 8,
+"walk": [
+2,
+3,
+4,
+5,
+6,
+7
+],
+"fire": 1,
+"idle": [
+0
+],
+"cycle": 1.2,
+"idle_fps": 4,
+"fall": 6,
 "muzzle": [
 [
 [
@@ -10882,6 +11017,23 @@
 }
 },
 "clockwise": true,
+"facings": 8,
+"row": 8,
+"walk": [
+2,
+3,
+4,
+5,
+6,
+7
+],
+"fire": 1,
+"idle": [
+0
+],
+"cycle": 1.2,
+"idle_fps": 4,
+"fall": 6,
 "muzzle": [
 [
 [

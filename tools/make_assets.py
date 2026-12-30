@@ -178,17 +178,24 @@ def pack(fr, box, cols, path):
 def final_unit(h, n, path):
     """Finished frames at double size. Points are kept relative to the anchor, the spot on the ground the unit turns around."""
     d = json.load(open(f'{path}.json')); W, H = d['frame']; ax, ay = d['anchor']
-    def cut(f, cols=8):
-        im = Image.open(f); a = np.asarray(im.convert('RGBA')) if im.mode != 'L' else np.dstack([np.zeros((*im.size[::-1], 3), np.uint8), np.asarray(im)])
+    def cut(f):
+        im = Image.open(f); cols = im.width // W; a = np.asarray(im.convert('RGBA')) if im.mode != 'L' else np.dstack([np.zeros((*im.size[::-1], 3), np.uint8), np.asarray(im)])
         return a.reshape(-1, H, cols, W, 4).swapaxes(1, 2).reshape(-1, H, W, 4)
     soldier = n in SOLDIERS
     parts = {'body': '', 'body_shadow': '_shadow'} if soldier else {'body': '_hull', 'body_shadow': '_hull_shadow', 'turret': '_turret', 'turret_shadow': '_turret_shadow'}
     parts = {k: cut(path + v + '.png') for k, v in parts.items() if os.path.exists(path + v + '.png')}
-    if soldier and 'fall' in d: parts |= {'fall': cut(path + '_fall.png', 6), 'fall_shadow': cut(path + '_fall_shadow.png', 6)}
+    if soldier and 'fall' in d: parts |= {'fall': cut(path + '_fall.png'), 'fall_shadow': cut(path + '_fall_shadow.png')}
+    if os.path.exists(path + '_run.png') and 'phases' in d: parts['run'] = cut(path + '_run.png')
+    facings = d.get('facings', 8 if soldier else 32); row = len(parts['body']) // facings
     size = .5 if soldier else .45                 # at .5 a tank's barrel would reach the next tile
-    o = dict(scale=size, sheets={}, clockwise=True)
+    o = dict(scale=size, sheets={}, clockwise=True, facings=facings)
+    if soldier:                                   # one row of pictures per facing
+        c = d['columns']; o |= dict(row=row, walk=c['walk'], fire=c['fire'][0] if isinstance(c['fire'], list) else c['fire'], idle=c.get('idle', [c['stand']]), cycle=d.get('cycle_tiles', 1.2))
+        o['idle'] = o['idle'] if isinstance(o['idle'], list) else [o['idle']]; o['idle_fps'] = d.get('idle_fps', 4)
+        if 'fall' in d: o['fall'] = len(parts['fall']) // facings
+    if 'run' in parts: o |= dict(phases=d['phases'], pitch=d['pitch_tiles'])
     for k, f in parts.items():
-        m = pack(f, bbox(f), 6 if 'fall' in k else 8, f'{OUT}/units/{h}_{n}_{k}.png'); m['offset'] = [m['corner'][0] - ax, m['corner'][1] - ay]; del m['corner']; o['sheets'][k] = m
+        m = pack(f, bbox(f), o['fall'] if 'fall' in k else row if soldier else 8 if len(f) <= 64 else 16, f'{OUT}/units/{h}_{n}_{k}.png'); m['offset'] = [m['corner'][0] - ax, m['corner'][1] - ay]; del m['corner']; o['sheets'][k] = m
     x0, y0, x1, y1 = bbox(parts['body']); hw = max(ax - x0, x1 - ax); top, low = y0 - ay, y1 - ay
     if 'turret' in parts:
         off = np.array(d['turret_offset']); x0, y0, x1, y1 = bbox(parts['turret'])
@@ -198,7 +205,7 @@ def final_unit(h, n, path):
     o['box'] = [round(float(v) * size, 1) for v in (-hw, top, 2 * hw, low - top)]
     if n in UNIT_CELL: icon(lift(h, *UNIT_CELL[n]), h, n)
     else:                                          # facing the viewer
-        im = Image.fromarray(parts['body'][4 * 8], 'RGBA'); icon(im.crop(im.getbbox()), h, n)
+        im = Image.fromarray(parts['body'][facings // 2 * row], 'RGBA'); icon(im.crop(im.getbbox()), h, n)
     return f'{h}_{n}', o
 
 

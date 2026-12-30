@@ -78,10 +78,13 @@ func _part(on: CanvasItem, part: String, frame: int, push := Vector2.ZERO) -> vo
 
 func _soldier_frame() -> int:
 	var f := frame_of(hull, steps)
-	if art.has("clockwise"):                 # one row per facing: stand, fire, six steps
-		if unit.fired < 0.3 and unit.parked():
-			return f * 8 + 1
-		return f * 8 + (2 + int(unit.walked * 5.0) % 6 if unit.moving() else 0)
+	if art.has("clockwise"):                 # one row per facing: stand, fire, steps, idle
+		var at := f * int(art.row)
+		if unit.moving():                    # the step follows the ground covered, so feet do not slide
+			return at + int(art.walk[int(unit.walked / float(art.cycle) * art.walk.size()) % art.walk.size()])
+		if unit.fired < 0.3:
+			return at + int(art.fire)
+		return at + int(art.idle[int(rest * float(art.idle_fps)) % art.idle.size()])
 	f = posmod(-f, 8)
 	if unit.fired < 0.35 and unit.parked():
 		return 56 + f * 2 + (0 if unit.fired < 0.15 else 1)
@@ -123,6 +126,9 @@ func _draw() -> void:
 		return
 	var ahead := Iso.to_screen(Vector2.from_angle(hull)).normalized() * rock
 	_part(self, "body", frame_of(hull, steps), ahead * 0.6)
+	if look.has("run"):                          # tracks and wheels turn with the ground covered
+		var n := int(art.phases)
+		_part(self, "run", frame_of(hull, steps) * n + int(unit.walked / float(art.pitch) * n) % n, ahead * 0.6)
 	if look.has("turret"):
 		var kick := Vector2.ZERO
 		if unit.fired < 0.16:

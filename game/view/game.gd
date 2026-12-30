@@ -250,8 +250,8 @@ func _on_unit_gone(u: Unit) -> void:
 			f.offset = sheet[2]
 			f.cols = sheet[3]
 			f.zoom = v.art.scale
-			f.from = UnitView.frame_of(u.facing, 8) * 6 if finished else 72
-			f.count = 6
+			f.from = UnitView.frame_of(u.facing, v.steps) * int(v.art.fall) if finished else 72
+			f.count = int(v.art.fall) if finished else 6
 			f.rate = 12.0
 			f.linger = 5.0
 			f.position = at
