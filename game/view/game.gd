@@ -118,7 +118,7 @@ func _ready() -> void:
 		rivals.append(rival)
 	add_child(hud)
 	var field := EmberField.new()
-	field.setup(world)
+	field.setup(world, camera)
 	add_child(field)
 	move_child(field, 1)
 	var floor_ := Concrete.new()
@@ -181,7 +181,9 @@ func _process(dt: float) -> void:
 				high.add_child(Fx.make("smoke", at, 0.8, 11.0, 14.0))
 		for u in world.units:
 			if u.job == "fill" and u.kind == "harvester":
-				low.add_child(Fx.make("dust", Iso.to_screen(u.pos) + Iso.to_screen(Vector2.from_angle(u.facing)) * 0.5, 0.7, 14.0))
+				var puff := Fx.make("dust", Iso.to_screen(u.pos) + Iso.to_screen(Vector2.from_angle(u.facing)) * 0.5, 0.7, 14.0)
+				puff.self_modulate = Color(1.0, 0.66, 0.42)
+				low.add_child(puff)
 			elif u.moving() and not u.def.foot and world.terrain[u.cell.y][u.cell.x] == "s":
 				low.add_child(Fx.make("dust", Iso.to_screen(u.pos - Vector2.from_angle(u.facing) * 0.35), 0.55, 14.0))
 

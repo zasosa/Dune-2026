@@ -11294,38 +11294,6 @@
 ],
 "cols": 8,
 "frames": 32
-},
-"ember1": {
-"size": [
-122,
-98
-],
-"cols": 8,
-"frames": 12
-},
-"ember2": {
-"size": [
-122,
-98
-],
-"cols": 8,
-"frames": 12
-},
-"ember3": {
-"size": [
-122,
-98
-],
-"cols": 8,
-"frames": 12
-},
-"ember4": {
-"size": [
-122,
-98
-],
-"cols": 8,
-"frames": 12
 }
 },
 "spires": {

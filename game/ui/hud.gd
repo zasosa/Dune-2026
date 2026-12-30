@@ -175,7 +175,7 @@ func _describe() -> void:
 		info_title.text = one.def.name + ("" if one.side == game.me else " (%s)" % Catalog.HOUSES[one.side.house].name)
 		info_text.text = "Health %d of %d" % [ceili(one.hp), one.max_hp()]
 		if one is Unit and one.kind == "harvester" and one.side == game.me:
-			info_text.text += "\nLoad %d%%. %s" % [int(one.cargo), {"seek": "Looking for ember", "go": "On its way to ember", "fill": "Harvesting", "return": "Going back", "wait": "Waiting for a free refinery", "dock": "Going to the refinery", "unload": "Unloading"}[one.job] if one.order == Unit.Order.HARVEST else "Right click ember to harvest"]
+			info_text.text += "\nLoad %d%%. %s" % [int(one.cargo), {"seek": "Looking for spice", "go": "On its way to the spice", "fill": "Harvesting", "return": "Going back", "wait": "Waiting for a free refinery", "dock": "Going to the refinery", "unload": "Unloading", "flee": "Waiting for the worm to leave"}[one.job] if one.order == Unit.Order.HARVEST else "Right click spice to harvest"]
 		elif one is Building and one.side == game.me and one.kind in ["barracks", "works"]:
 			info_text.text += "\nRight click the ground to set where new units gather."
 	elif game.selected.size() > 1:
@@ -270,7 +270,7 @@ func show_end(won: bool) -> void:
 	var g := GridContainer.new()
 	g.columns = 2
 	g.add_theme_constant_override("h_separation", 40)
-	for r in [["Time", clock.text.get_slice("   ", 0)], ["Enemies destroyed", str(game.me.stats.killed)], ["Losses", str(game.me.stats.lost)], ["Ember income", "%d credits" % game.me.stats.mined]]:
+	for r in [["Time", clock.text.get_slice("   ", 0)], ["Enemies destroyed", str(game.me.stats.killed)], ["Losses", str(game.me.stats.lost)], ["Spice income", "%d credits" % game.me.stats.mined]]:
 		g.add_child(Look.label(r[0], 24, Look.DIM))
 		g.add_child(Look.label(r[1], 24))
 	v.add_child(g)

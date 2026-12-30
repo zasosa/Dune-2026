@@ -15,7 +15,7 @@ const HOUSES := {
 const BUILDINGS := {
 	"yard": {name = "Construction Yard", text = "Puts up all other buildings.", cost = 0, time = 0.0, hp = 3000, power = 0, foot = Vector2i(3, 3), needs = []},
 	"power": {name = "Power Plant", text = "Makes 100 power, less when damaged. Without power, work slows down and radar and rocket posts stop.", cost = 300, time = 9.0, hp = 800, power = 100, foot = Vector2i(2, 2), needs = ["yard"]},
-	"refinery": {name = "Ember Refinery", text = "Turns ember into credits. Comes with one harvester.", cost = 400, time = 14.0, hp = 1600, power = -30, foot = Vector2i(3, 3), needs = ["power"], exit_rows = 1},
+	"refinery": {name = "Spice Refinery", text = "Turns spice into credits. Comes with one harvester.", cost = 400, time = 14.0, hp = 1600, power = -30, foot = Vector2i(3, 3), needs = ["power"], exit_rows = 1},
 	"barracks": {name = "Barracks", text = "Trains riflemen and rocket troopers.", cost = 300, time = 11.0, hp = 1100, power = -10, foot = Vector2i(2, 2), needs = ["power"]},
 	"works": {name = "Vehicle Works", text = "Builds buggies, tanks, launchers and harvesters.", cost = 600, time = 16.0, hp = 1800, power = -20, foot = Vector2i(3, 3), needs = ["refinery"], exit_rows = 1},
 	"radar": {name = "Radar Post", text = "Shows the battle map while there is enough power.", cost = 400, time = 13.0, hp = 1100, power = -30, foot = Vector2i(2, 2), needs = ["refinery"]},
@@ -38,7 +38,7 @@ const UNITS := {
 	"buggy": {name = "Raid Buggy", text = "Fast and light. Good for scouting and hunting soldiers.", cost = 150, time = 7.0, hp = 150, speed = 3.5, turn = 6.0, damage = 9, reload = 0.55, reach = 3.6, sight = 7.0, shot = "bullet", from = "works", needs = ["works"], foot = false, turret = false},
 	"tank": {name = "Battle Tank", text = "The backbone of an army. Turns its gun while driving.", cost = 300, time = 11.0, hp = 320, speed = 2.0, turn = 3.6, damage = 32, reload = 1.9, reach = 4.6, sight = 6.5, shot = "shell", from = "works", needs = ["works"], foot = false, turret = true},
 	"launcher": {name = "Rocket Launcher", text = "Long range against buildings. Weak up close.", cost = 450, time = 14.0, hp = 160, speed = 1.8, turn = 3.2, damage = 60, reload = 4.2, reach = 8.5, sight = 8.5, shot = "rocket", from = "works", needs = ["works", "radar"], foot = false, turret = true},
-	"harvester": {name = "Harvester", text = "Gathers ember on its own. A full load is worth 700 credits.", cost = 300, time = 13.0, hp = 500, speed = 2.1, turn = 2.8, damage = 0, reload = 0.0, reach = 0.0, sight = 0.0, shot = "", from = "works", needs = ["works", "refinery"], foot = false, turret = false},
+	"harvester": {name = "Harvester", text = "Gathers spice on its own. A full load is worth 700 credits.", cost = 300, time = 13.0, hp = 500, speed = 2.1, turn = 2.8, damage = 0, reload = 0.0, reach = 0.0, sight = 0.0, shot = "", from = "works", needs = ["works", "refinery"], foot = false, turret = false},
 }
 
 const BUILD_MENU := ["power", "refinery", "barracks", "works", "radar", "rocket_post"]

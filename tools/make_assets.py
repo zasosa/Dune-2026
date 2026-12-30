@@ -226,9 +226,8 @@ def main():
     with Pool(4) as p:
         b = p.map_async(building, [(h, n) for h in HOUSES for n in BUILDINGS]); u = p.map_async(unit, [(h, n) for h in HOUSES for n in [*VEHICLES, *SOLDIERS]])
         cat = dict(buildings=dict(b.get()), units=dict(u.get()), effects={}, spires={})
-    for n in 'booml booms puff dust smoke flash shell rocket ember1 ember2 ember3 ember4'.split():
+    for n in 'booml booms puff dust smoke flash shell rocket'.split():
         fr = frames(f'{SRC}/sprites/{n}.png')
-        if n.startswith('ember'): fr = fr[:12]
         H, W = fr.shape[1:3]; m = pack(fr, (0, 0, W, H), 8, f'{OUT}/effects/{n}.png'); del m['corner']; m['frames'] = len(fr); cat['effects'][n] = m
     for i in (1, 2, 3):
         fr = frames(f'{SRC}/sprites/spire0{i}.png')[0]; Image.fromarray(fr, 'RGBA').save(f'{OUT}/effects/spire{i}.png')
