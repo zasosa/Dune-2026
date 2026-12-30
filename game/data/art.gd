@@ -22,6 +22,10 @@ static func building(house: String, kind: String) -> Dictionary:
 	return all().buildings["%s_%s" % [house, kind]]
 
 
+static func solid(house: String, kind: String, cell: Vector2i) -> Rect2i:
+	return Rect2i(cell, Catalog.BUILDINGS[kind].foot - Vector2i(0, int(building(house, kind).get("free_rows", 0))))
+
+
 static func texture(path: String) -> Texture2D:
 	if not _textures.has(path):
 		_textures[path] = load("res://art/%s.png" % path)

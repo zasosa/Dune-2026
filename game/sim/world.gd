@@ -682,15 +682,14 @@ func _access_problem(kind: String, side: Side, strips: Array[Rect2], bounds: Rec
 		if b.door.x >= 0 and b.rect().grow(16).intersects(me):       # the others are too far away to notice
 			before[b] = nav.path(b.door, out).size()
 	var shut := nav.tiles_touching(strips, bounds)
-	for y in range(me.position.y, me.end.y):
-		for x in range(me.position.x, me.end.x):
-			shut.append(Vector2i(x, y))
+	for c in tiles_of(Art.solid(side.house, kind, me.position)):
+		shut.append(c)
 	nav.close(shut)
 	var problem := ""
 	if not nav.open(out):
 		out = _open_near(nav, out)
 	if kind in ["refinery", "works", "barracks"]:
-		var door := _find_door(me)
+		var door := _find_door(Art.solid(side.house, kind, me.position))
 		if door.x < 0 or not nav.connected(door, out):
 			problem = "No room in front of the door"
 		elif nav.path(door, out).size() > _fair_way(door, out, side.human):
@@ -764,10 +763,9 @@ func add_building(kind: String, side: Side, cell: Vector2i) -> Building:
 	b.strips = _moved(Art.outline(side.house, kind), Iso.to_screen(Vector2(cell)))
 	b.bounds = Art.bounds(b.strips)
 	var own: Array[Vector2i] = []
-	for y in b.def.foot.y:
-		for x in b.def.foot.x:
-			own.append(cell + Vector2i(x, y))
-			taken[cell + Vector2i(x, y)] = b
+	for c in tiles_of(b.solid()):
+		own.append(c)
+		taken[c] = b
 	for k: String in navs:
 		var shut: Array[Vector2i] = navs[k].tiles_touching(b.strips, b.bounds)
 		for c in own:
@@ -776,7 +774,7 @@ func add_building(kind: String, side: Side, cell: Vector2i) -> Building:
 		navs[k].close(shut)
 		b.blocked[k] = shut
 	if kind in ["yard", "refinery", "works", "barracks"]:
-		b.door = _find_door(b.rect())
+		b.door = _find_door(b.solid())
 	buildings.append(b)
 	_plan_roads()
 	_count_power(side)

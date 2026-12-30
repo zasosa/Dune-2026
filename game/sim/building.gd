@@ -30,6 +30,11 @@ func rect() -> Rect2i:
 	return Rect2i(cell, def.foot)
 
 
+## Tiles nobody can drive on. New pictures leave the row in front of a gate free.
+func solid() -> Rect2i:
+	return Art.solid(side.house, kind, cell)
+
+
 func middle() -> Vector2:
 	return Vector2(cell) + Vector2(def.foot) / 2.0
 

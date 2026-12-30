@@ -60,8 +60,28 @@ def slab(w, d, W, H, ox, oy, dark):
     return Image.fromarray(np.dstack([s, al.mean((1, 3))[..., 0]]).clip(0, 255).astype(np.uint8), 'RGBA')
 
 
+# finished pictures from the art thread, in art-source/final/<house>; houses without them use the faction sheets
+FINAL = dict(yard='yard', refinery='refinery', works='works', power='powerplant', radar='outpost', rocket_post='rocketpost', barracks='barracks')
+
+
+def final_building(h, n, path):
+    """A finished picture at double size with its shadow apart; the front row of a gate stays free."""
+    d = json.load(open(f'{path}/buildings.json'))['buildings'][FINAL[n]]
+    im = Image.open(f'{path}/{FINAL[n]}.png').convert('RGBA'); W, H = im.size
+    sh = Image.open(f'{path}/{FINAL[n]}_shadow.png'); sh = np.asarray(sh.convert('RGBA'))[..., 3] * (np.asarray(sh.convert('L')) / 255.) if 'A' in sh.getbands() else np.asarray(sh.convert('L')).astype(float)
+    os.makedirs(f'{OUT}/shadows', exist_ok=True)
+    Image.fromarray(np.dstack([np.full((H, W), v) for v in (24, 10, 10)] + [sh * .5]).astype(np.uint8), 'RGBA').save(f'{OUT}/shadows/{h}_{n}.png')
+    im.save(f'{OUT}/buildings/{h}_{n}.png'); icon(im.crop(im.getbbox()), h, n)
+    c = CELL * 2; gh, gw = -(-H // c), -(-W // c); pad = np.zeros((gh * c, gw * c)); pad[:H, :W] = np.asarray(im)[..., 3] > 60
+    grid = pad.reshape(gh, c, gw, c).max((1, 3)) > 0; w, dd = d['footprint']; ax, ay = d['anchor']
+    return f'{h}_{n}', dict(origin=[(w - dd) * 32 - ax / 2, (w + dd) * 16 - ay / 2], scale=.5, foot=[w, dd], cell=CELL, free_rows=d['exit_rows'], shadow=True,
+                            mask=[''.join('#' if v else '.' for v in r) for r in grid])
+
+
 def building(job):
     h, n = job
+    path = f'{SRC}/final/{HOUSES[h]}'
+    if os.path.exists(path + '/buildings.json'): return final_building(h, n, path)
     cx, cy, w, d, fit = BUILDINGS[n]
     art = lift(h, cx, cy)
     k = (w + d) * 64 * fit * Q / art.width
