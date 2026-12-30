@@ -1,0 +1,17 @@
+{
+ "sheet": "smoke.png",
+ "frame": [
+  144,
+  232
+ ],
+ "columns": 8,
+ "frames": 32,
+ "fps": 12,
+ "loop": "cycle",
+ "anchor": [
+  36,
+  218
+ ],
+ "scale": "double size, like the buildings",
+ "note": "anchor = the mouth of the chimney; put it on each \"smoke\" point of a building in buildings.json; the smoke leans to the right, mirror it if the wind blows left"
+}

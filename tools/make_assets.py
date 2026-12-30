@@ -257,6 +257,8 @@ def main():
     for n in 'booml booms puff dust smoke flash shell rocket'.split():
         fr = frames(f'{SRC}/sprites/{n}.png')
         H, W = fr.shape[1:3]; m = pack(fr, (0, 0, W, H), 8, f'{OUT}/effects/{n}.png'); del m['corner']; m['frames'] = len(fr); cat['effects'][n] = m
+    s = json.load(open(f'{SRC}/smoke/smoke.json')); shutil.copy(f'{SRC}/smoke/smoke.png', f'{OUT}/anim/smoke.png')
+    cat['smoke'] = dict(size=s['frame'], cols=s['columns'], frames=s['frames'], fps=s['fps'], anchor=s['anchor'])
     w = json.load(open(f'{SRC}/worm/worm.json')); (fw, fh), (ax, ay) = w['frame'], w['anchor']
     for n in ('worm_strike', 'worm_strike_shadow', 'worm_hole'): shutil.copy(f'{SRC}/worm/{n}.png', f'{OUT}/effects/')
     cat['effects']['worm_strike'] = dict(size=[fw, fh], cols=w['columns'], frames=w['frames'], fps=w['fps'], scale=w['scale'], offset=[-ax, -ay])

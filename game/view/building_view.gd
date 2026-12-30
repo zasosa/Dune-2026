@@ -12,7 +12,8 @@ var speed: Array[float] = []           ## its speed, 0 to 1 and more in a strong
 var glow := 0.0
 var _lamps: Node2D
 var _phase := randf() * TAU
-var _smoke := randf()
+var _smoke: Node2D
+var _puff := 0.0                       ## how thick the smoke is
 
 
 func setup(b: Building, g: Game = null) -> void:
@@ -29,6 +30,11 @@ func setup(b: Building, g: Game = null) -> void:
 		_lamps.material.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 		_lamps.draw.connect(_draw_lamps)
 		add_child(_lamps)
+	if game and art.has("smoke"):
+		_smoke = Node2D.new()
+		_smoke.modulate.a = 0.0
+		_smoke.draw.connect(_draw_smoke)
+		add_child(_smoke)
 	# sorted by the lowest corner of the footprint
 	position = Iso.to_screen(b.middle())
 
@@ -71,25 +77,33 @@ func _process(dt: float) -> void:
 	if _lamps:
 		glow = lerpf(glow, 0.12 if building.side.low_power() else 1.0, 1.0 - exp(-dt / 0.5))
 		var t := Time.get_ticks_msec() / 1000.0
-		var beat := 0.78 + 0.22 * sin(t * 1.7 + _phase)
-		if building.side.house == "k":         # fire flickers
-			beat = 0.74 + 0.14 * sin(t * 7.3 + _phase) + 0.12 * sin(t * 12.7 + _phase * 2.0)
+		var beat := 0.70 + 0.28 * sin(t * 1.5 + _phase)
+		if building.side.house in ["k", "t"]:  # fire flickers
+			beat = 0.72 + 0.12 * sin(t * 6.1 + _phase) + 0.09 * sin(t * 10.7 + _phase * 2.0) + 0.07 * sin(t * 2.3 + _phase * 3.0)
 		_lamps.modulate = Color(1, 1, 1, clampf(glow * beat, 0.0, 1.0) * smoothstep(RISE, RISE + 0.8, building.age))
-	if game and art.has("smoke") and building.age > RISE and not building.side.low_power():
-		_smoke -= dt * (2.2 if working() else 0.7)
-		if _smoke <= 0.0:
-			_smoke = randf_range(0.7, 1.1)
-			for s: Array in art.smoke:
-				var f := Fx.make("smoke", position + corner() + Vector2(s[0], s[1]) * art.scale, randf_range(0.45, 0.65), 7.0, 16.0)
-				f.self_modulate = Color(1, 1, 1, 0.5)
-				game.high.add_child(f)
+	if _smoke:
+		var thick := 0.0 if building.age < RISE or building.side.low_power() else (1.0 if working() else 0.6)
+		_puff = lerpf(_puff, thick, 1.0 - exp(-dt / 1.5))
+		_smoke.modulate.a = _puff
+		_smoke.queue_redraw()
+
+
+## Every chimney runs the common loop from another picture.
+func _draw_smoke() -> void:
+	var a: Dictionary = Art.all().smoke
+	var size := Vector2(a.size[0], a.size[1])
+	for i: int in art.smoke.size():
+		var n := int((Time.get_ticks_msec() / 1000.0 + _phase * 3.0 + i * 1.1) * a.fps) % int(a.frames)
+		var mouth: Vector2 = corner() + Vector2(art.smoke[i][0], art.smoke[i][1]) * art.scale
+		@warning_ignore("integer_division")
+		var from := Vector2(n % int(a.cols), n / int(a.cols)) * size
+		_smoke.draw_texture_rect_region(Art.texture("anim/smoke"), Rect2(mouth - Vector2(a.anchor[0], a.anchor[1]) * art.scale, size * art.scale), Rect2(from, size))
 
 
 static func _frame(p: Dictionary, at: float) -> int:
 	if p.loop != "pingpong":
 		return int(at) % int(p.frames)
-	var half := 0.5 - 0.5 * cos(at / p.frames * PI)      # soft turning points
-	return roundi(half * (p.frames - 1))
+	return mini(int(at if at < p.frames else p.frames * 2.0 - at), int(p.frames) - 1)      # the pictures slow down at the ends
 
 
 static func _part(on: CanvasItem, p: Dictionary, n: int, at: Vector2, zoom: float, hidden: float, tint := Color.WHITE) -> void:
