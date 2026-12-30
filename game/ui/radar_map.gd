@@ -60,6 +60,11 @@ func _draw() -> void:
 			var p := to_map(Iso.to_screen(u.pos))
 			draw_rect(Rect2(p - Vector2(2, 2), Vector2(4, 4)), Look.INK)
 			draw_rect(Rect2(p - Vector2(1.5, 1.5), Vector2(3, 3)), Catalog.HOUSES[u.side.house].color.lightened(0.25))
+		for w in game.world.worms:
+			if w.visible():
+				var p := to_map(Iso.to_screen(w.pos))
+				var hot := w.state != Worm.State.ROAM
+				draw_arc(p, 5.0, 0, TAU, 16, Color(1, 0.35, 0.2) if hot and int(ping_age * 5) % 2 == 0 else Color(1, 0.95, 0.8), 2.0)
 		var a := game.camera.area()
 		a.size.x -= Hud.WIDTH / game.camera.zoom.x
 		draw_rect(Rect2(to_map(a.position), to_map(a.end) - to_map(a.position)).intersection(Rect2(Vector2.ONE, size - Vector2(2, 2))), Color(1, 1, 1, 0.9), false, 1.5)

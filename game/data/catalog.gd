@@ -1,13 +1,14 @@
 class_name Catalog
 ## Every building, unit and house in one place. Menus read names and prices only from here.
 ## Prices and power follow Dune II, building health and the concrete rules follow the project's concrete spec,
-## slab prices follow Dune 2000. Names and art are Sunrift's own.
+## slab prices follow Dune 2000. The house names are those of Dune, as the
+## project's owner asked; the art, the texts and the other names are Sunrift's own.
 
 const HOUSES := {
-	"t": {name = "Tiraun", color = Color("3fb9b4"), motto = "Stone, wind and patience", text = "Cliff dwellers of the high desert. Their halls are cut from sandstone and shaded with teal cloth."},
-	"k": {name = "Karvoss", color = Color("e0503a"), motto = "Iron answers everything", text = "Foundry lords in black iron. Their furnaces burn day and night, and so do their neighbours."},
-	"i": {name = "Ixemar", color = Color("a578e8"), motto = "Order, gilded", text = "Scholars and engineers under ivory domes. They came to measure the desert and stayed to own it."},
-	"v": {name = "Veydran", color = Color("7fd44a"), motto = "Everything has a price", text = "Traders in grey steel and green light. They sell to every side and keep the best for themselves."},
+	"i": {name = "Atreides", color = Color("a578e8"), motto = "Honour before gain", text = "Ivory halls, violet banners and soldiers who follow out of loyalty. They came to rule the desert well."},
+	"k": {name = "Harkonnen", color = Color("e0503a"), motto = "Fear is cheaper than friendship", text = "Black iron and red furnaces. They take what the sand holds and leave nothing standing behind them."},
+	"v": {name = "Ordos", color = Color("7fd44a"), motto = "Everything has a price", text = "Traders in grey steel and green light. They sell to every side and keep the best for themselves."},
+	"t": {name = "Fremen", color = Color("3fb9b4"), motto = "The desert is our wall", text = "People of the deep desert. They build in the rock itself and need no concrete."},
 }
 
 ## foot = footprint in tiles (down-right, down-left). power: above 0 is made, below 0 is used.
@@ -28,7 +29,7 @@ const SLABS := {
 	"slab3": {name = "Concrete 3x3", short = "3x3", text = "Paves nine tiles at once.", cost = 50, time = 3.4, foot = Vector2i(3, 3), needs = ["yard", "upgrade"]},
 	"upgrade": {name = "Yard Upgrade", short = "Upgrade", text = "Teaches the Construction Yard to lay 3x3 concrete.", cost = 400, time = 12.0, foot = Vector2i.ZERO, needs = ["yard"]},
 }
-const NO_CONCRETE := ["t"]                   ## builds straight on rock at full health
+const NO_CONCRETE := ["t"]                   ## the Fremen build straight on rock at full health
 const YARD_HP := {"t": 3200}
 
 const UNITS := {

@@ -2,7 +2,7 @@ class_name Menu
 extends Control
 ## Title screen: a slow view over the map, then the choice of house and difficulty.
 
-signal chosen(house: String, opponents: int, level: String, map_name: String)
+signal chosen(house: String, opponents: int, level: String, map_name: String, worms: bool)
 
 const MAP := "twin_plateaus"               ## shown behind the menu, and the first choice
 const MAPS := ["twin_plateaus", "crimson_rift", "governors_valley", "six_citadels", "long_erg", "burial_ring", "throne_basin"]
@@ -99,7 +99,7 @@ func _press(next: Callable) -> Callable:
 func _front() -> void:
 	var v := _clear()
 	v.add_child(Look.label("SUNRIFT", 120, Look.CREAM, true))
-	v.add_child(Look.label("Four houses, one desert, and ember under the sand", 28, Look.GOLD))
+	v.add_child(Look.label("Four houses, one desert, and worms under the sand", 28, Look.GOLD))
 	var gap := Control.new()
 	gap.custom_minimum_size.y = 24
 	v.add_child(gap)
@@ -146,6 +146,7 @@ func _houses() -> void:
 		for n in range(1, most + 1):
 			numbers[n] = str(n)
 		_choice(v, "Opponents", numbers, opponents, func(n): opponents = n)
+	_choice(v, "Sandworms", {true: "On", false: "Off"}, sound.worms, func(k): sound.worms = k; sound.apply())
 	var cards := HBoxContainer.new()
 	cards.add_theme_constant_override("separation", 16)
 	v.add_child(cards)
@@ -211,7 +212,7 @@ func _house_card(h: String) -> Control:
 	b.custom_minimum_size = Vector2(330, 400)
 	b.add_theme_stylebox_override("normal", Look.box(Color(Look.PANEL, 0.96), d.color.darkened(0.35), 2, 6, 14))
 	b.add_theme_stylebox_override("hover", Look.box(Look.RAISED, d.color, 3, 6, 14))
-	b.pressed.connect(func(): sound.play("menuclick"); chosen.emit(h, opponents, level, map_name))
+	b.pressed.connect(func(): sound.play("menuclick"); chosen.emit(h, opponents, level, map_name, sound.worms))
 	var v := VBoxContainer.new()
 	v.set_anchors_preset(Control.PRESET_FULL_RECT)
 	v.offset_left = 14; v.offset_right = -14; v.offset_top = 14; v.offset_bottom = -14

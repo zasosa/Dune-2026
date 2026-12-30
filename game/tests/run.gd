@@ -10,7 +10,7 @@ var map: Dictionary
 func _initialize() -> void:
 	map = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/twin_plateaus.json"))
 	var only := OS.get_cmdline_user_args()
-	for name in ["names", "concrete", "crossing", "placement", "economy", "crowded", "production", "battle", "large"]:
+	for name in ["names", "concrete", "crossing", "placement", "economy", "crowded", "production", "battle", "worms", "large"]:
 		if only.is_empty() or name in only:
 			var t := Time.get_ticks_msec()
 			var problem: String = call("test_" + name)
@@ -104,6 +104,75 @@ func test_names() -> String:
 	return "pass"
 
 
+## The worm takes what lingers on open sand, leaves rock alone, and gives fair warning.
+func test_worms() -> String:
+	var w := World.new()
+	w.worms_on = true
+	w.setup(map, ["t", "k"], 0.0, 3)
+	if w.worms.size() != 1:
+		return "%d worms on a small map" % w.worms.size()
+	var worm := w.worms[0]
+	for c in w.worm_sand:
+		for q in World.ring(c, 1):
+			if w.terrain[q.y][q.x] != "s":
+				return "worm sand next to rock at %s" % c
+	var side := w.sides[0]
+	var warned := []
+	w.wormsign.connect(func(_worm, u): warned.append([u, w.time]))
+	# a harvester at work, a soldier who stands still nearby, and a tank on rock
+	var spot := w.worm_sand[0]
+	for c in w.worm_sand:
+		if Vector2(c).distance_to(Vector2(28, 38)) < Vector2(spot).distance_to(Vector2(28, 38)):
+			spot = c
+	var prey := w.add_unit("tank", side, spot)
+	worm.state = Worm.State.ROAM
+	worm.clock = 99.0
+	for c in w.worm_sand:
+		if absf(Vector2(c).distance_to(Vector2(spot)) - 6.0) < 0.6:
+			worm.pos = Iso.center(c)
+	var rock := w.units.filter(func(u): return u != prey)
+	for i in int(25 / DT):
+		w.step(DT)
+		if not w.on_sand(Vector2i(worm.pos.floor())):
+			return "the worm left the sand at %s" % worm.pos
+	if prey.alive or not prey.swallowed or worm.eaten != 1:
+		return "the tank on the sand is still there"
+	if warned.is_empty() or warned[0][0] != prey:
+		return "no warning"
+	if not rock.all(func(u): return u.alive):
+		return "someone was eaten on rock"
+	# one that runs for the rock in time gets away
+	var runner := w.add_unit("harvester", side, spot)
+	runner.job = "go"
+	worm.state = Worm.State.ROAM
+	worm.clock = 99.0
+	worm.pos = Vector2(spot) + Vector2(0.5, 0.5)
+	for c in w.worm_sand:
+		if absf(Vector2(c).distance_to(Vector2(spot)) - 11.0) < 0.6:
+			worm.pos = Iso.center(c)
+	w.to_rock(runner)
+	for i in int(20 / DT):
+		w.step(DT)
+	if not runner.alive:
+		return "a harvester that fled at once was caught"
+	# a whole battle with worms: they feed, and nobody is crippled
+	w = World.new()
+	w.worms_on = true
+	w.setup(Game.load_map("six_citadels"), ["t", "k", "i", "v"], 2000.0, 5)
+	var players := w.sides.map(func(s): var o := Opponent.new(); o.setup(w, s, "normal"); o.next_wave = 9999.0; return o)
+	var by_kind := {}
+	w.unit_removed.connect(func(u): if u.swallowed: by_kind[u.kind] = by_kind.get(u.kind, 0) + 1)
+	for i in int(330 / DT):
+		w.step(DT)
+		for o in players: o.step(DT)
+		if i % 30 == 0:
+			var o := overlap(w)
+			if o != "":
+				return o
+	print("     five and a half minutes with two worms: eaten %s, income %s" % [by_kind, w.sides.map(func(s): return int(s.stats.mined))])
+	return "pass" if w.sides.all(func(s): return s.stats.mined > 1400) else "a house starved"
+
+
 ## Two mixed groups drive through each other in the open desert; all must arrive, none may touch.
 func test_crossing() -> String:
 	for seed_value in 3:
@@ -168,14 +237,14 @@ func test_placement() -> String:
 
 ## The concrete rules: starting health by coverage, exit rows, edges, the desert house and what stays behind.
 func test_concrete() -> String:
-	var w := world()                                    # Tiraun does not pave, Karvoss does
+	var w := world()                                    # the Fremen do not pave, Harkonnen does
 	var t := w.sides[0]
 	var k := w.sides[1]
 	var yard: Building = w.buildings[1]
 	if yard.hp != 3000 or w.concrete.size() != 9:
 		return "the first yard is not on concrete"
 	if w.start(t, "slab2"):
-		return "Tiraun can order concrete"
+		return "the Fremen can order concrete"
 	if w.start(k, "slab3"):
 		return "3x3 without the upgrade"
 	w.units.clear()
@@ -200,7 +269,7 @@ func test_concrete() -> String:
 	if w.coverage("works", k, Vector2i(20, 20)) != 1.0 or w.coverage("yard", k, Vector2i(20, 20)) >= 1.0:
 		return "the exit row"
 	if w.coverage("works", t, Vector2i(20, 20)) != 1.0 or w.buildings[0].hp != 3200:
-		return "Tiraun starts damaged"
+		return "the Fremen start damaged"
 	return "pass"
 
 

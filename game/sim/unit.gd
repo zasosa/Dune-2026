@@ -32,6 +32,7 @@ var think := 0.0
 # harvester
 var docking := 0.0                    ## seconds stood still on the way to the refinery's door
 var cleared := 0                      ## how often others were sent out of its way
+var swallowed := false
 var cargo := 0.0
 var job := "seek"
 var refinery: Building

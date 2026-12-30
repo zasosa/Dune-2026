@@ -4,9 +4,9 @@ extends RefCounted
 
 const PLAN := ["power", "refinery", "barracks", "power", "works", "refinery", "radar", "power", "rocket_post", "rocket_post", "power", "barracks", "rocket_post", "rocket_post"]
 const LEVELS := {
-	"easy": {title = "Easy", speed = 0.6, income = 0.8, first = 420.0, gap = 200.0, wave = 4, grow = 1},
-	"normal": {title = "Normal", speed = 0.85, income = 1.0, first = 300.0, gap = 150.0, wave = 6, grow = 2},
-	"hard": {title = "Hard", speed = 1.15, income = 1.3, first = 200.0, gap = 110.0, wave = 8, grow = 3},
+	"easy": {title = "Easy", speed = 0.6, income = 0.8, wary = false, first = 420.0, gap = 200.0, wave = 4, grow = 1},
+	"normal": {title = "Normal", speed = 0.85, income = 1.0, wary = true, first = 300.0, gap = 150.0, wave = 6, grow = 2},
+	"hard": {title = "Hard", speed = 1.15, income = 1.3, wary = true, first = 200.0, gap = 110.0, wave = 8, grow = 3},
 }
 
 var world: World
@@ -53,6 +53,10 @@ func step(dt: float) -> void:
 	if think > 0.0:
 		return
 	think = 1.0
+	if level.wary:
+		for w in world.worms:
+			if w.state == Worm.State.HUNT and w.prey.side == side and w.prey.alive and w.prey.kind == "harvester" and w.prey.job != "flee":
+				world.to_rock(w.prey)
 	_train()
 	_fight()
 	for b in world.buildings:

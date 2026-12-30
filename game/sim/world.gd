@@ -16,6 +16,8 @@ signal under_attack(side: Side, where: Vector2)
 signal finished(winner: Side)
 signal defeated(side: Side)
 signal paved
+signal wormsign(worm: Worm, prey: Unit)
+signal worm_strikes(worm: Worm)
 
 var map: Dictionary
 var size := 0
@@ -35,6 +37,10 @@ var rng := RandomNumberGenerator.new()
 var _ids := 0
 var concrete := {}                    ## tile -> side that laid it. It stays when buildings go.
 var _roads: Array[Rect2] = []
+var worms_on := false                 ## set before setup()
+var worms: Array[Worm] = []
+var worm_grid := AStarGrid2D.new()
+var worm_sand: Array[Vector2i] = []   ## open sand, one tile away from rock and needles
 
 
 ## `places` names the start place of each house; without it they take the first ones in order.
@@ -77,6 +83,60 @@ func setup(map_data: Dictionary, houses: Array, start_credits: float, seed_value
 			var spot := free_cell(k, yard.door)
 			if spot.x >= 0:
 				add_unit(k, side, spot)
+	if worms_on:
+		_wake_worms()
+
+
+## One worm on a small map, two on a large one. The first shows up when the bases stand.
+func _wake_worms() -> void:
+	worm_grid.region = Rect2i(0, 0, size, size)
+	worm_grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	worm_grid.update()
+	for y in size:
+		for x in size:
+			var c := Vector2i(x, y)
+			var open := x > 1 and y > 1 and x < size - 2 and y < size - 2
+			if open:
+				for q in ring(c, 1) + [c]:
+					open = open and on_sand(q)
+			worm_grid.set_point_solid(c, not open)
+			if open:
+				worm_sand.append(c)
+	if worm_sand.size() < 40:
+		return
+	for i in 1 if size < 70 else 2:
+		var w := Worm.new()
+		w.setup(self, 150.0 + 60.0 * i)
+		worms.append(w)
+
+
+func on_sand(c: Vector2i) -> bool:
+	return terrain[c.y][c.x] == "s" and not spires.has(c)
+
+
+func swallow(u: Unit) -> void:
+	u.side.stats.lost += 1
+	u.alive = false
+	u.swallowed = true
+	_leave_door(u)
+	units.erase(u)
+	unit_removed.emit(u)
+	notice.emit(u.side, "A sandworm swallowed your %s" % u.def.name, "")
+	_check_end()
+
+
+## Sends a unit to the nearest rock. A harvester goes back to work when the worm has lost interest.
+func to_rock(u: Unit) -> void:
+	for r in range(1, 26):
+		for c in ring(u.cell, r):
+			if c.x >= 0 and c.y >= 0 and c.x < size and c.y < size and terrain[c.y][c.x] == "r" and navs[u.kind].open(c) and area_free(navs[u.kind].box_at(c), u) and navs[u.kind].connected(u.cell, c):
+				if u.kind == "harvester":
+					if u.job in ["wait", "dock"]:
+						return              # it is on its way home anyway
+					u.job = "flee"
+					u.think = 5.0
+				send(u, c)
+				return
 
 
 func spire_rect(c: Vector2i) -> Rect2:
@@ -1007,6 +1067,11 @@ func _harvest(u: Unit, dt: float) -> void:
 				u.job = "go"
 			elif u.cargo > 0.0:
 				u.job = "return"
+		"flee":
+			if u.parked():
+				u.think -= dt
+				if u.think <= 0.0 and (u.think < -25.0 or not worms.any(func(w): return w.visible() and w.pos.distance_to(u.pos) < 16.0)):
+					u.job = "return" if u.cargo > 50.0 else "seek"
 		"go":
 			if u.parked():
 				u.job = "fill" if _ember_near(u.cell) != Vector2i(-1, -1) else "seek"
@@ -1325,3 +1390,5 @@ func step(dt: float) -> void:
 		_fight(u, dt)
 		_step(u, dt)
 	_fly(dt)
+	for w in worms:
+		w.step(dt)

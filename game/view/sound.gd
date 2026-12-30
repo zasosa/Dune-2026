@@ -6,7 +6,9 @@ var players: Array[AudioStreamPlayer] = []
 var tune := AudioStreamPlayer.new()
 var music_level := 0.6
 var sound_level := 0.8
+var worms := true                      ## last choice in the menu
 var _last := {}
+var air := AudioStreamPlayer.new()     ## the wind
 
 
 func _ready() -> void:
@@ -15,7 +17,10 @@ func _ready() -> void:
 	if c.load(FILE) == OK:
 		music_level = c.get_value("sound", "music", music_level)
 		sound_level = c.get_value("sound", "effects", sound_level)
+		worms = c.get_value("battle", "worms", true)
+		Wind.on = c.get_value("view", "wind", true)
 	add_child(tune)
+	add_child(air)
 	for i in 14:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
@@ -28,7 +33,11 @@ func apply() -> void:
 	var c := ConfigFile.new()
 	c.set_value("sound", "music", music_level)
 	c.set_value("sound", "effects", sound_level)
+	c.set_value("battle", "worms", worms)
+	c.set_value("view", "wind", Wind.on)
 	c.save(FILE)
+	if not Wind.on:
+		air.stop()
 
 
 func music(track: String) -> void:
@@ -37,6 +46,21 @@ func music(track: String) -> void:
 	if tune.stream != s:
 		tune.stream = s
 		tune.play()
+
+
+## Called while a battle runs; `strength` is that of the wind, 0 to 1.
+func wind(strength: float) -> void:
+	if air.stream == null:
+		air.stream = load("res://sounds/wind.ogg")
+		air.stream.loop = true
+	if not air.playing:
+		air.play()
+	air.volume_db = linear_to_db(maxf(sound_level * (0.10 + 0.30 * strength), 0.0001))
+	air.pitch_scale = 0.9 + 0.2 * strength
+
+
+func calm() -> void:
+	air.stop()
 
 
 ## `far` is how far off screen the sound is, 0 to 1.

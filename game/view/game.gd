@@ -12,6 +12,9 @@ var rivals: Array[Opponent] = []
 var level := "normal"
 var houses := ["t", "k"]
 var map_name := "twin_plateaus"
+var worms := true
+var wind := Wind.new()
+var worm_views: Array[WormView] = []
 
 var camera := ViewCamera.new()
 var ground := Ground.new()
@@ -39,7 +42,8 @@ var _last_click := -9.0
 var _last_group := [-1, -9.0]
 
 
-func configure(house: String, enemies: Array, level_name: String, map_id: String) -> void:
+func configure(house: String, enemies: Array, level_name: String, map_id: String, with_worms := true) -> void:
+	worms = with_worms
 	houses = [house] + enemies
 	level = level_name
 	map_name = map_id
@@ -104,6 +108,7 @@ func _ready() -> void:
 	add_child(rings)
 	hud = Hud.new()
 	hud.game = self
+	world.worms_on = worms
 	world.setup(map, houses, 2500.0, randi(), start_places(map, houses.size()))
 	me = world.sides[0]
 	me.human = true
@@ -119,6 +124,15 @@ func _ready() -> void:
 	var floor_ := Concrete.new()
 	floor_.setup(world)
 	add_child(floor_)
+	for w in world.worms:
+		var v := WormView.new()
+		v.setup(w, self)
+		actors.add_child(v)
+		worm_views.append(v)
+	world.wormsign.connect(_on_wormsign)
+	world.worm_strikes.connect(func(w: Worm): sound.play("wormroar", _far(w.pos)))
+	wind.setup(world, camera)
+	add_child(wind)
 	for c: Vector2i in world.spires:
 		var s := Sprite2D.new()
 		s.texture = Art.texture("effects/spire%d" % world.spires[c])
@@ -148,6 +162,8 @@ func _physics_process(dt: float) -> void:
 
 
 func _process(dt: float) -> void:
+	if Wind.on:
+		sound.wind(wind.strength)
 	ground.show_area(camera.area())
 	_wait_for_site(dt)
 	selected = selected.filter(func(u): return u.alive)
@@ -187,9 +203,21 @@ func _on_unit(u: Unit) -> void:
 		sound.play("creditup")
 
 
+func _on_wormsign(w: Worm, prey: Unit) -> void:
+	sound.play("wormsign", _far(w.pos))
+	if prey.side == me:
+		hud.say("Wormsign! Get your %s onto rock" % prey.def.name, 6.0, true)
+		sound.play("wormsign", 0.15, 2.0)
+		hud.radar.ping = prey.pos
+		hud.radar.ping_age = 0.0
+
+
 func _on_unit_gone(u: Unit) -> void:
 	var v: UnitView = unit_views[u]
 	unit_views.erase(u)
+	if u.swallowed:
+		v.sink()
+		return
 	var at := Iso.to_screen(u.pos)
 	if u.def.foot:
 		var finished: bool = v.look.has("fall")

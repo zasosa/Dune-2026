@@ -19,6 +19,15 @@ func setup(u: Unit) -> void:
 	position = Iso.to_screen(u.pos)
 
 
+## Pulled down by a worm.
+func sink() -> void:
+	set_process(false)
+	var t := create_tween()
+	t.tween_property(self, "scale", Vector2(0.5, 0.15), 0.3)
+	t.parallel().tween_property(self, "modulate:a", 0.0, 0.3)
+	t.tween_callback(queue_free)
+
+
 func _process(dt: float) -> void:
 	position = Iso.to_screen(unit.pos)
 	if look.has("turret") or unit.def.foot:

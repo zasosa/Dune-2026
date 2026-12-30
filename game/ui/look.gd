@@ -88,6 +88,11 @@ static func sound_settings(sound: Sound) -> Control:
 	v.add_child(button("Full screen on or off", func():
 		var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN), 22))
+	var air := button("", func(): pass, 22)
+	var tell := func(): air.text = "Wind and blowing sand: %s" % ("on" if Wind.on else "off")
+	air.pressed.connect(func(): Wind.on = not Wind.on; sound.apply(); tell.call())
+	tell.call()
+	v.add_child(air)
 	return v
 
 

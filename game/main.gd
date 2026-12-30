@@ -26,18 +26,19 @@ func _smoke() -> void:
 
 
 func show_menu() -> void:
+	sound.calm()
 	_swap(Menu.new())
 	current.chosen.connect(start)
 	sound.music("riftmenu")
 
 
-func start(house: String, opponents: int, level: String, map_name: String) -> void:
+func start(house: String, opponents: int, level: String, map_name: String, worms := true) -> void:
 	var enemies := ["k", "t", "i", "v"].filter(func(h): return h != house).slice(0, opponents)
 	var game := Game.new()
-	game.configure(house, enemies, level, map_name)
+	game.configure(house, enemies, level, map_name, worms)
 	_swap(game)
 	game.quit_to_menu.connect(show_menu)
-	game.restart.connect(func(): start(house, opponents, level, map_name))
+	game.restart.connect(func(): start(house, opponents, level, map_name, worms))
 	sound.music("riftgame")
 
 
