@@ -82,8 +82,8 @@ func _soldier_frame() -> int:
 		var at := f * int(art.row)
 		if unit.moving():                    # the step follows the ground covered, so feet do not slide
 			return at + int(art.walk[int(unit.walked / float(art.cycle) * art.walk.size()) % art.walk.size()])
-		if unit.fired < 0.3:
-			return at + int(art.fire)
+		if unit.fired < 0.36:                # one picture, or kick, settle and aim
+			return at + int(art.fire[(1 + int(unit.fired / 0.12)) % 3 if art.fire.size() == 3 else 0])
 		return at + int(art.idle[int(rest * float(art.idle_fps)) % art.idle.size()])
 	f = posmod(-f, 8)
 	if unit.fired < 0.35 and unit.parked():

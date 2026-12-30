@@ -126,11 +126,11 @@
   "outpost": {
    "frame": [
     584,
-    572
+    604
    ],
    "anchor": [
     220.0,
-    432.0
+    464.0
    ],
    "footprint": [
     2,
@@ -143,9 +143,27 @@
    "exit_rows": 0,
    "opaque": [
     26,
-    5,
+    7,
     415,
-    557
+    589
+   ],
+   "anim": [
+    {
+     "sheet": "outpost_dish.png",
+     "frame": [
+      228,
+      216
+     ],
+     "columns": 8,
+     "frames": 40,
+     "fps": 10,
+     "at": [
+      117,
+      6
+     ],
+     "loop": "pingpong",
+     "when": "powered"
+    }
    ]
   },
   "rocketpost": {

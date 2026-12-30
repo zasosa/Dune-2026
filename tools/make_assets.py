@@ -190,7 +190,7 @@ def final_unit(h, n, path):
     size = .5 if soldier else .45                 # at .5 a tank's barrel would reach the next tile
     o = dict(scale=size, sheets={}, clockwise=True, facings=facings)
     if soldier:                                   # one row of pictures per facing
-        c = d['columns']; o |= dict(row=row, walk=c['walk'], fire=c['fire'][0] if isinstance(c['fire'], list) else c['fire'], idle=c.get('idle', [c['stand']]), cycle=d.get('cycle_tiles', 1.2))
+        c = d['columns']; o |= dict(row=row, walk=c['walk'], fire=c['fire'] if isinstance(c['fire'], list) else [c['fire']], idle=c.get('idle', [c['stand']]), cycle=d.get('cycle_tiles', 1.2))
         o['idle'] = o['idle'] if isinstance(o['idle'], list) else [o['idle']]; o['idle_fps'] = d.get('idle_fps', 4)
         if 'fall' in d: o['fall'] = len(parts['fall']) // facings
     if 'run' in parts: o |= dict(phases=d['phases'], pitch=d['pitch_tiles'])
