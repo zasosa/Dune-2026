@@ -62,10 +62,6 @@ static func units(house: String) -> Dictionary:
 	return sheet().houses[house]
 
 
-static func is_unit(kind: String) -> bool:
-	return sheet().houses.values().any(func(u): return u.has(kind))
-
-
 ## The vehicle that most of a house's army consists of, and the soldiers it starts with.
 static func main_vehicle(house: String) -> String:
 	return "tank" if units(house).has("tank") else "rocket_buggy"

@@ -36,19 +36,20 @@ static func _place(s: Dictionary) -> Vector2:
 
 
 ## A sheet with 32 facings; frame 0 points up the screen.
-static func _sheet(on: CanvasItem, title: String, p: Vector2, facing: float) -> void:
+static func _sheet(on: CanvasItem, title: String, p: Vector2, facing: float, tint := Color.WHITE) -> void:
 	var d := Art.all().effects[title] as Dictionary
 	var size := Vector2(d.size[0], d.size[1])
 	var n := UnitView.frame_of(facing, 32)
 	@warning_ignore("integer_division")
-	on.draw_texture_rect_region(Art.texture("effects/" + title), Rect2(p - Vector2(d.anchor[0], d.anchor[1]) * d.scale, size * d.scale), Rect2(Vector2(n % int(d.cols), n / int(d.cols)) * size, size))
+	on.draw_texture_rect_region(Art.texture("effects/" + title), Rect2(p - Vector2(d.anchor[0], d.anchor[1]) * d.scale, size * d.scale), Rect2(Vector2(n % int(d.cols), n / int(d.cols)) * size, size), tint)
 
 
 func _draw() -> void:
 	for s in world.shots:
-		var body: String = {"shell": "shell", "rocket": "rocket", "siege": "rocket", "gas": "gas" if Art.all().effects.has("gas") else "shell"}.get(s.kind, "")
+		var body: String = {"shell": "shell", "rocket": "rocket", "siege": "rocket", "gas": "gas", "sonic": "sonic", "plasma": "plasma"}.get(s.kind, "")
 		if body != "":
-			_sheet(self, body, _place(s), (s.to - s.from).angle())
+			var t: float = s.age / s.flight
+			_sheet(self, body, _place(s), (s.to - s.from).angle(), Color(1, 1, 1, smoothstep(0.0, 0.08, t) * (1.0 - smoothstep(0.85, 1.0, t))) if s.kind == "sonic" else Color.WHITE)
 
 
 ## Fire and tracers shine, so they are drawn on a layer of their own.
@@ -60,30 +61,6 @@ class Shine extends Node2D:
 
 	func _draw() -> void:
 		for s in shots.world.shots:
-			if s.kind == "sonic" and not Art.all().effects.has("sonic"):
-				_waves(s)
+			if s.kind in ["gas", "sonic"]:
 				continue
-			if s.kind == "plasma" and not Art.all().effects.has("plasma"):
-				var p := Shots._place(s)
-				for r: float in [15.0, 10.0, 5.0]:
-					draw_circle(p, r, Color(1.0, 0.45 + 0.03 * (15.0 - r), 0.2, 0.4), true, -1.0, true)
-				continue
-			if s.kind == "gas":
-				continue
-			Shots._sheet(self, {"sonic": "sonic", "plasma": "plasma", "siege": "rocket_fire", "bullet": "bullet", "shell": "shell_trail", "rocket": "rocket_fire"}[s.kind], Shots._place(s), (s.to - s.from).angle())
-
-	## Arcs that run over the ground, one behind the other.
-	func _waves(s: Dictionary) -> void:
-		var way: Vector2 = s.to - s.from
-		var dir := way.normalized()
-		var front := way.length() * clampf(s.age / s.flight, 0.0, 1.0)
-		var fade := 1.0 - smoothstep(0.75, 1.0, s.age / s.flight)
-		for k in 5:
-			var far := front - k * 0.28
-			if far <= 0.0:
-				break
-			var p := PackedVector2Array()
-			for i in 13:
-				var a := (i / 12.0 - 0.5) * 2.0
-				p.append(Iso.to_screen(s.from + dir * (far - a * a * 0.22) + dir.orthogonal() * a * s.wide * minf(1.0, 0.35 + far * 0.4)) - Vector2(0, 14))
-			draw_polyline(p, Color(0.72, 0.62, 1.0, 0.6 * fade * (1.0 - k / 5.0)), 5.0 - k * 0.7, true)
+			Shots._sheet(self, {"plasma": "plasma_glow", "siege": "rocket_fire", "bullet": "bullet", "shell": "shell_trail", "rocket": "rocket_fire"}[s.kind], Shots._place(s), (s.to - s.from).angle())

@@ -26,7 +26,7 @@ func setup(u: Unit) -> void:
 	art = Art.unit(u.side.house, u.kind)
 	for part: String in art.sheets:
 		var s: Dictionary = art.sheets[part]
-		look[part] = [Art.texture("units/%s_%s" % [Art.unit_file(u.side.house, u.kind), part]), Vector2(s.size[0], s.size[1]), Vector2(s.offset[0], s.offset[1]), int(s.cols), float(s.get("zoom", 1))]
+		look[part] = [Art.texture("units/%s_%s_%s" % [u.side.house, u.kind, part]), Vector2(s.size[0], s.size[1]), Vector2(s.offset[0], s.offset[1]), int(s.cols), float(s.get("zoom", 1))]
 	steps = int(art.get("facings", 8 if u.def.foot else 32))
 	hull = u.facing
 	gun = u.aim
@@ -51,7 +51,7 @@ func _show(dt: float) -> void:
 	visible = modulate.a > 0.01
 	var tint := Color.WHITE
 	if unit.gassed > 0.0 and (unit.gassed > 3.0 or fmod(unit.gassed, 0.5) > 0.25):     # flickers when it wears off
-		tint = Color(0.72, 1.12, 0.6)
+		tint = Color(0.8, 1.08, 0.7)
 	self_modulate = self_modulate.lerp(tint, 1.0 - exp(-dt / 0.12))
 
 
@@ -155,15 +155,23 @@ func draw_shadow(on: CanvasItem) -> void:
 		_part(on, "turret_shadow", frame_of(gun, steps), _gun_place())
 
 
+## Where a soldier puts down what they carry.
+func set_down() -> Vector2:
+	if not art.has("set_down"):
+		return Vector2.ZERO
+	var at: Array = art.set_down[frame_of(hull, steps)]
+	return Vector2(at[0], at[1]) * art.scale
+
+
 ## The planted thumper: a loop of its hammer, once the man has set it down.
 func _device(on: CanvasItem, part: String) -> bool:
 	if unit.planted <= 0.0 or not Art.all().effects.has("thumper_planted") or unit.def.traits.thump_seconds - unit.planted < 0.8:
 		return false
 	var d: Dictionary = Art.all().effects[part]
 	var size := Vector2(d.size[0], d.size[1])
-	var n := int(fposmod(-unit.planted / BEAT, 1.0) * d.frames) % int(d.frames)
+	var n := int(fposmod(0.75 - unit.planted / BEAT, 1.0) * d.frames) % int(d.frames)      # frame 6 of 8 strikes with the beat
 	@warning_ignore("integer_division")
-	on.draw_texture_rect_region(Art.texture("effects/" + part), Rect2(-Vector2(d.anchor[0], d.anchor[1]) * d.scale, size * d.scale), Rect2(Vector2(n % int(d.cols), n / int(d.cols)) * size, size))
+	on.draw_texture_rect_region(Art.texture("effects/" + part), Rect2(set_down() - Vector2(d.anchor[0], d.anchor[1]) * d.scale, size * d.scale), Rect2(Vector2(n % int(d.cols), n / int(d.cols)) * size, size))
 	return true
 
 
@@ -187,3 +195,9 @@ func _draw() -> void:
 		if unit.fired < 0.16:
 			kick = -Iso.to_screen(Vector2.from_angle(gun)).normalized() * 6.0 * (1.0 - unit.fired / 0.16)
 		_part(self, "turret", frame_of(gun, steps), _gun_place() + kick + ahead)
+	if unit.gassed > 0.0:
+		var d: Dictionary = Art.all().effects.gassed
+		var size := Vector2(d.size[0], d.size[1])
+		var n := int(Time.get_ticks_msec() / 1000.0 * d.fps) % int(d.frames)
+		@warning_ignore("integer_division")
+		draw_texture_rect_region(Art.texture("effects/gassed"), Rect2(-Vector2(d.anchor[0], d.anchor[1]) * d.scale, size * d.scale), Rect2(Vector2(n % int(d.cols), n / int(d.cols)) * size, size), Color(1, 1, 1, 0.55 * minf(1.0, unit.gassed)))

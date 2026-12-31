@@ -70,7 +70,7 @@ static func _pixels_touch(u: Unit, b: Building) -> bool:
 		if not art.sheets.has(part):
 			continue
 		var s: Dictionary = art.sheets[part]
-		var im := _image("res://art/units/%s_%s.png" % [Art.unit_file(u.owner.house, u.kind), part])
+		var im := _image("res://art/units/%s_%s_%s.png" % [u.owner.house, u.kind, part])
 		var f := UnitView.frame_of(u.aim if part == "turret" else u.facing, 32)
 		if u.def.foot:
 			f = 8 + posmod(-UnitView.frame_of(u.facing, 8), 8) * 6
@@ -105,7 +105,7 @@ func test_names() -> String:
 			if seen.has(d.name):
 				return "two things are called " + d.name
 			seen[d.name] = true
-			if not Catalog.by_yard(kind) and not ResourceLoader.exists("res://art/icons/%s.png" % Art.unit_file(h, kind)):
+			if not Catalog.by_yard(kind) and not ResourceLoader.exists("res://art/icons/%s_%s.png" % [h, kind]):
 				return "no picture for " + kind
 	return "pass"
 

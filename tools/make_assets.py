@@ -23,8 +23,9 @@ BUILDINGS = dict(yard=(0, 0, 3, 3, .86), refinery=(1, 0, 3, 3, .86), works=(2, 0
 # source strip, turret strip present, drawing scale, ground point below the canvas centre (source px)
 VEHICLES = dict(tank=('tank', True, .68, 20), launcher=('salvo', True, .72, 28), buggy=('raid', False, .68, 16), harvester=('haul', False, .62, 20))
 SOLDIERS = dict(rifleman=('troop', 1.0, 18), rocketeer=('lance', 1.0, 18))
-# units only one house has; make_assets.py units NAME... packs just these
+# units only one house has; make_assets.py units NAME... packs just these and the effects
 SPECIALS = dict(sonic_tank='i', devastator='k', deviator='v', saboteur='v', fedaykin='t', thumper='t', rocket_buggy='t', sand_crawler='t')
+DROPPED = ('ttank', 'tlauncher', 'trocketeer', 'vlauncher')      # drawn once, but these houses do not have them
 UNIT_CELL = dict(tank=(0, 2), buggy=(1, 2), harvester=(2, 2), rifleman=(3, 2), launcher=(0, 3))
 
 
@@ -217,6 +218,7 @@ def final_unit(h, n, path):
         off = np.array(d['turret_offset']); x0, y0, x1, y1 = bbox(parts['turret'])
         hw = max(hw, ax - x0 - off[:, 0].min(), x1 - ax + off[:, 0].max()); top = min(top, y0 - ay + off[:, 1].min()); low = max(low, y1 - ay + off[:, 1].max())
         o['turret_offset'] = d['turret_offset']
+    if 'set_down' in d: o['set_down'] = [[round(px - ax, 1), round(py - ay, 1)] for px, py in d['set_down']]
     if 'muzzle' in d: o['muzzle'] = [[[px - ax, py - ay] for px, py in (m if isinstance(m[0], list) else [m])] for m in d['muzzle']]
     o['box'] = [round(float(v) * size, 1) for v in (-hw, top, 2 * hw, low - top)]
     if os.path.exists(path + '_icon.png'): shutil.copy(path + '_icon.png', f'{OUT}/icons/{h}_{n}.png')
@@ -283,8 +285,17 @@ def props():
     return cat
 
 
+def effects():
+    e = json.load(open(f'{SRC}/effects/effects.json')); o = {}
+    for n, d in e['effects'].items():
+        shutil.copy(f"{SRC}/effects/{d['sheet']}", f'{OUT}/effects/{n}.png')
+        o[n] = dict(size=d['frame'], cols=d['columns'], frames=d['frames'], fps=d['fps'], anchor=d['anchor'], scale=e['scale'], add=d.get('add', False))
+    return o
+
+
 def some_units(names):
     path = ROOT + '/game/data/art.json'; cat = json.load(open(path))
+    cat['effects'] |= effects()
     for n in names:
         k, d = unit((SPECIALS[n], n)); cat['units'][k] = d; print(k, d['box'], {p: (s['size'], s['cols']) for p, s in d['sheets'].items()})
     json.dump(cat, open(path, 'w'), indent=0)
@@ -295,12 +306,9 @@ def main():
     for d in ('buildings', 'units', 'icons', 'effects'): os.makedirs(f'{OUT}/{d}', exist_ok=True)
     concrete()
     with Pool(4) as p:
-        b = p.map_async(building, [(h, n) for h in HOUSES for n in BUILDINGS]); u = p.map_async(unit, [(h, n) for h in HOUSES for n in [*VEHICLES, *SOLDIERS]] + [(h, n) for n, h in SPECIALS.items() if os.path.exists(f'{SRC}/final/{HOUSES[h]}/vehicles/{n}.json')])
+        b = p.map_async(building, [(h, n) for h in HOUSES for n in BUILDINGS]); u = p.map_async(unit, [(h, n) for h in HOUSES for n in [*VEHICLES, *SOLDIERS] if h + n not in DROPPED] + [(h, n) for n, h in SPECIALS.items() if os.path.exists(f'{SRC}/final/{HOUSES[h]}/vehicles/{n}.json')])
         cat = dict(buildings=dict(b.get()), units=dict(u.get()), effects={}, spires={})
-    e = json.load(open(f'{SRC}/effects/effects.json'))
-    for n, d in e['effects'].items():
-        shutil.copy(f"{SRC}/effects/{d['sheet']}", f'{OUT}/effects/{n}.png')
-        cat['effects'][n] = dict(size=d['frame'], cols=d['columns'], frames=d['frames'], fps=d['fps'], anchor=d['anchor'], scale=e['scale'], add=d.get('add', False))
+    cat['effects'] |= effects()
     s = json.load(open(f'{SRC}/smoke/smoke.json')); shutil.copy(f'{SRC}/smoke/smoke.png', f'{OUT}/anim/smoke.png')
     cat['smoke'] = dict(size=s['frame'], cols=s['columns'], frames=s['frames'], fps=s['fps'], anchor=s['anchor'])
     w = json.load(open(f'{SRC}/worm/worm.json')); (fw, fh), (ax, ay) = w['frame'], w['anchor']

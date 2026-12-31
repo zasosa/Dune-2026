@@ -1,0 +1,145 @@
+{
+ "name": "fedaykin",
+ "facings": 16,
+ "rows": "one row per facing: row 0 faces up the screen, then clockwise in even 22.5 degree ground steps",
+ "columns": {
+  "stand": 0,
+  "idle": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11
+  ],
+  "fire": [
+   12,
+   13,
+   14
+  ],
+  "walk": [
+   15,
+   16,
+   17,
+   18,
+   19,
+   20,
+   21,
+   22,
+   23,
+   24,
+   25,
+   26,
+   27,
+   28,
+   29,
+   30
+  ]
+ },
+ "idle_fps": 6,
+ "idle_note": "breathing and looking left and right, loops; column 0 is the plain stand",
+ "fire_fps": 12,
+ "fire_note": "aim, kick, settle; hold column 0 of these while aiming",
+ "cycle_tiles": 0.72,
+ "walk_note": "tie the walk to the distance driven: frame = distance / cycle_tiles * number of columns",
+ "fall": {
+  "sheet": "fedaykin_fall.png",
+  "columns": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7
+  ],
+  "fps": 14,
+  "note": "same rows, frame and anchor; plays once, the last frame is the body on the ground"
+ },
+ "scale": "double size, draw at 0.5",
+ "frame": [
+  172,
+  140
+ ],
+ "anchor": [
+  84,
+  106
+ ],
+ "largest_opaque": [
+  88,
+  112
+ ],
+ "muzzle": [
+  [
+   98.1,
+   18.1
+  ],
+  [
+   113.1,
+   22.4
+  ],
+  [
+   123.7,
+   29.3
+  ],
+  [
+   128.3,
+   37.6
+  ],
+  [
+   126.1,
+   46.2
+  ],
+  [
+   117.5,
+   53.8
+  ],
+  [
+   103.8,
+   59.1
+  ],
+  [
+   87.1,
+   61.3
+  ],
+  [
+   69.9,
+   60.2
+  ],
+  [
+   54.9,
+   55.9
+  ],
+  [
+   44.3,
+   49.1
+  ],
+  [
+   39.7,
+   40.7
+  ],
+  [
+   41.9,
+   32.1
+  ],
+  [
+   50.5,
+   24.6
+  ],
+  [
+   64.2,
+   19.3
+  ],
+  [
+   80.9,
+   17.0
+  ]
+ ]
+}

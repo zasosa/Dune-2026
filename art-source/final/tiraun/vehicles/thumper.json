@@ -1,0 +1,151 @@
+{
+ "name": "thumper",
+ "facings": 16,
+ "rows": "one row per facing: row 0 faces up the screen, then clockwise in even 22.5 degree ground steps",
+ "columns": {
+  "stand": 0,
+  "idle": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11
+  ],
+  "fire": [
+   12,
+   13,
+   14,
+   15,
+   16,
+   17,
+   18,
+   19
+  ],
+  "walk": [
+   20,
+   21,
+   22,
+   23,
+   24,
+   25,
+   26,
+   27,
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35
+  ]
+ },
+ "idle_fps": 6,
+ "idle_note": "breathing and looking left and right, loops; column 0 is the plain stand",
+ "fire_fps": 10,
+ "fire_note": "kneels and stamps the thumper into the sand in front of him; plays once, then thumper_planted takes over",
+ "cycle_tiles": 0.72,
+ "walk_note": "tie the walk to the distance driven: frame = distance / cycle_tiles * number of columns",
+ "fall": {
+  "sheet": "thumper_fall.png",
+  "columns": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7
+  ],
+  "fps": 14,
+  "note": "same rows, frame and anchor; plays once, the last frame is the body on the ground"
+ },
+ "scale": "double size, draw at 0.5",
+ "frame": [
+  168,
+  132
+ ],
+ "anchor": [
+  80,
+  98
+ ],
+ "largest_opaque": [
+  70,
+  109
+ ],
+ "set_down": [
+  [
+   80.0,
+   88.1
+  ],
+  [
+   87.5,
+   88.9
+  ],
+  [
+   93.9,
+   91.0
+  ],
+  [
+   98.2,
+   94.2
+  ],
+  [
+   99.7,
+   98.0
+  ],
+  [
+   98.2,
+   101.8
+  ],
+  [
+   93.9,
+   105.0
+  ],
+  [
+   87.5,
+   107.1
+  ],
+  [
+   80.0,
+   107.9
+  ],
+  [
+   72.5,
+   107.1
+  ],
+  [
+   66.1,
+   105.0
+  ],
+  [
+   61.8,
+   101.8
+  ],
+  [
+   60.3,
+   98.0
+  ],
+  [
+   61.8,
+   94.2
+  ],
+  [
+   66.1,
+   91.0
+  ],
+  [
+   72.5,
+   88.9
+  ]
+ ],
+ "set_down_note": "where the device stands on the ground, per facing, in frame pixels"
+}

@@ -195,6 +195,160 @@
     128.0
    ],
    "add": true
+  },
+  "sonic": {
+   "sheet": "sonic.png",
+   "frame": [
+    272,
+    208
+   ],
+   "columns": 8,
+   "frames": 32,
+   "fps": 0,
+   "anchor": [
+    136.0,
+    104.0
+   ],
+   "facings": 32,
+   "note": "draw normally, not added: on pale sand added violet turns white. The five bands are one tile wide and stand on the ground; anchor = middle of the front band at ground height minus 21 px, so place it at the height of the wave"
+  },
+  "plasma": {
+   "sheet": "plasma.png",
+   "frame": [
+    120,
+    88
+   ],
+   "columns": 8,
+   "frames": 32,
+   "fps": 0,
+   "anchor": [
+    60.0,
+    44.0
+   ],
+   "facings": 32,
+   "note": "draw normally, plasma_glow added on top"
+  },
+  "plasma_glow": {
+   "sheet": "plasma_glow.png",
+   "frame": [
+    120,
+    88
+   ],
+   "columns": 8,
+   "frames": 32,
+   "fps": 0,
+   "anchor": [
+    60.0,
+    44.0
+   ],
+   "add": true,
+   "facings": 32
+  },
+  "plasma_hit": {
+   "sheet": "plasma_hit.png",
+   "frame": [
+    192,
+    160
+   ],
+   "columns": 7,
+   "frames": 14,
+   "fps": 18,
+   "anchor": [
+    96.0,
+    99.2
+   ],
+   "add": true
+  },
+  "gas": {
+   "sheet": "gas.png",
+   "frame": [
+    72,
+    56
+   ],
+   "columns": 8,
+   "frames": 32,
+   "fps": 0,
+   "anchor": [
+    36.0,
+    28.0
+   ],
+   "facings": 32
+  },
+  "gas_cloud": {
+   "sheet": "gas_cloud.png",
+   "frame": [
+    288,
+    208
+   ],
+   "columns": 6,
+   "frames": 24,
+   "fps": 16,
+   "anchor": [
+    132.5,
+    145.6
+   ]
+  },
+  "gassed": {
+   "sheet": "gassed.png",
+   "frame": [
+    184,
+    152
+   ],
+   "columns": 8,
+   "frames": 24,
+   "fps": 14,
+   "anchor": [
+    84.6,
+    112.5
+   ],
+   "loop": true,
+   "note": "green wisps, drawn over a vehicle that has been taken over; anchor = the vehicle's position"
+  },
+  "thump": {
+   "sheet": "thump.png",
+   "frame": [
+    288,
+    152
+   ],
+   "columns": 6,
+   "frames": 12,
+   "fps": 18,
+   "anchor": [
+    144.0,
+    76.0
+   ],
+   "note": "ring of sand on the ground under the units; start it at each hammer strike (frame 6 of thumper_planted); draw it 2x larger under devastator_blast"
+  },
+  "thumper_planted": {
+   "sheet": "thumper_planted.png",
+   "frame": [
+    88,
+    88
+   ],
+   "columns": 8,
+   "frames": 8,
+   "fps": 9,
+   "anchor": [
+    38.0,
+    68.0
+   ],
+   "loop": true,
+   "note": "hammer climbs in 0 to 4, drops in 5, strikes in 6, rests in 7"
+  },
+  "thumper_planted_shadow": {
+   "sheet": "thumper_planted_shadow.png",
+   "frame": [
+    88,
+    88
+   ],
+   "columns": 8,
+   "frames": 8,
+   "fps": 9,
+   "anchor": [
+    38.0,
+    68.0
+   ],
+   "loop": true
   }
  }
 }

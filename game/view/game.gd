@@ -157,7 +157,7 @@ func _ready() -> void:
 	world.turned.connect(_on_turned)
 	world.thumped.connect(func(u: Unit):
 		sound.play("thump", _far(u.pos))
-		low.add_child(Fx.ring(Iso.to_screen(u.pos), 150.0, 1.1)))
+		low.add_child(Fx.make("thump", Iso.to_screen(u.pos) + unit_views[u].set_down())))
 	world.worm_strikes.connect(func(w: Worm): sound.play("wormroar", _far(w.pos)))
 	wind.setup(world, camera)
 	add_child(wind)
@@ -341,7 +341,7 @@ func _on_unit_gone(u: Unit) -> void:
 				for i in 7:
 					high.add_child(Fx.make("booml", at + Iso.to_screen(Vector2.from_angle(TAU * i / 6.0) * wide * 0.6 * minf(i, 1.0)), 1.9, randf_range(12.0, 18.0)))
 			low.add_child(Fx.light(at, 900.0, 0.9))
-			low.add_child(Fx.ring(at, wide * 181.0, 0.5, Color(1.0, 0.75, 0.4)))
+			low.add_child(Fx.make("thump", at, 2.0))
 		else:
 			high.add_child(Fx.make("booml", at + Vector2(0, 10), 1.45, randf_range(18.0, 22.0)))
 			low.add_child(Fx.light(at, 420.0, 0.5))
@@ -416,14 +416,10 @@ func _on_landed(s: Dictionary) -> void:
 	if s.kind == "sonic":
 		return
 	if s.kind == "gas":
-		if Art.all().effects.has("gas_cloud"):
-			high.add_child(Fx.make("gas_cloud", at + Vector2(0, 8)))
-		else:
-			for i in 7:
-				dust.puff(at + Vector2(randf_range(-30, 30), randf_range(-14, 18)), Vector2(randf_range(-14, 14), randf_range(-24, -6)), randf_range(40, 70), 1.6, Color(0.5, 0.95, 0.3))
+		high.add_child(Fx.make("gas_cloud", at + Vector2(0, 8)))
 		sound.play("gas", _far(s.to))
 		return
-	if s.kind == "plasma" and Art.all().effects.has("plasma_hit"):
+	if s.kind == "plasma":
 		high.add_child(Fx.make("plasma_hit", at + Vector2(0, 8)))
 		low.add_child(Fx.light(at, 260.0, 0.35))
 		sound.play("boomsmall", _far(s.to))
