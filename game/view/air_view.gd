@@ -3,7 +3,7 @@ extends UnitView
 ## An aircraft. Its shadow lies on the ground below it, further away the higher it is. In the air it is drawn above
 ## everything on the ground; on its pad it stands behind whatever is in front of the airfield.
 
-const SHADOW := Vector2(0.62, 0.34)    ## where the shadow falls, per pixel of height
+const SHADOW := Vector2(0.63, -0.15)    ## where the shadow falls, per pixel of height
 
 var craft: Aircraft
 var glow: Node2D
@@ -75,17 +75,13 @@ func _process(dt: float) -> void:
 
 
 func _frame() -> int:
-	var f := frame_of(hull, steps)
-	if not art.has("wings"):
-		return f
-	var n := int(art.wings)                   # last column: folded on the pad
-	if craft.state == Aircraft.State.PAD:
-		return f * n + n - 1
-	var up := int(beat)
-	return f * n + (up if up <= 4 else 8 - up)
+	return frame_of(hull, steps)
 
 
 func _body() -> String:
+	if look.has("w0"):                        # one sheet for each position of the wings, the last one folded
+		var up := int(beat)
+		return "w5" if craft.state == Aircraft.State.PAD else "w%d" % (up if up <= 4 else 8 - up)
 	return "loaded" if craft.carrying() and look.has("loaded") else "body"
 
 

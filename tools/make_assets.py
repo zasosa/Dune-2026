@@ -302,21 +302,20 @@ def aircraft(h, n):
     def cut(f):
         im = Image.open(f); cols = im.width // W; a = np.asarray(im.convert('RGBA')) if im.mode != 'L' else np.dstack([np.zeros((*im.size[::-1], 3), np.uint8), np.asarray(im)])
         return a.reshape(-1, H, cols, W, 4).swapaxes(1, 2).reshape(-1, H, W, 4)
-    names = dict(body='_hull', body_shadow='_hull_shadow', loaded='_loaded', loaded_shadow='_loaded_shadow', glow='_glow')
+    names = dict(body='_hull', body_shadow='_hull_shadow', loaded='_loaded', loaded_shadow='_loaded_shadow', glow='_glow') | {f'w{i}{t}': f'_w{i}{t}' for i in range(6) for t in ('', '_shadow')}      # w0 to w5: wings from high to low, then folded
     o = dict(scale=size, facings=d.get('facings', 32), sheets={}); body = None
     for k, tail in names.items():
         f = path + tail + '.png'
         if not os.path.exists(f) and k == 'body_shadow': f = path + '_shadow.png'
         if not os.path.exists(f): continue
-        a = cut(f); per = len(a) // o['facings']
-        if k == 'body':
-            body = a
-            if per > 1: o['wings'] = per
+        a = cut(f)
+        if not a[..., 3].any(): continue          # no lamps on this one
+        if k == 'body' or k in ('w0', 'w1', 'w2', 'w3', 'w4', 'w5'): body = a if body is None else np.maximum(body, a)      # for the box
         z = 1
         if 'shadow' in k:
             fh, fw = a.shape[1] // 2, a.shape[2] // 2; g = a[:, :fh * 2, :fw * 2].astype(np.uint16); z = 2
             a = ((g[:, ::2, ::2] + g[:, 1::2, ::2] + g[:, ::2, 1::2] + g[:, 1::2, 1::2] + 2) // 4).astype(np.uint8)
-        m = pack(a, bbox(a), per * 4 if per > 1 else 8, f'{OUT}/units/{h}_{n}_{k}.png'); m['offset'] = [m['corner'][0] * z - ax, m['corner'][1] * z - ay]; del m['corner']; m['zoom'] = z; o['sheets'][k] = m
+        m = pack(a, bbox(a), 8, f'{OUT}/units/{h}_{n}_{k}.png'); m['offset'] = [m['corner'][0] * z - ax, m['corner'][1] * z - ay]; del m['corner']; m['zoom'] = z; o['sheets'][k] = m
     x0, y0, x1, y1 = bbox(body); hw = max(ax - x0, x1 - ax)
     o['box'] = [round(float(v) * size, 1) for v in (-hw, y0 - ay, 2 * hw, y1 - y0)]
     if 'hang' in d: o['hang'] = d['hang']
