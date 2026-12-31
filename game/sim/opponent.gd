@@ -149,6 +149,7 @@ func _air_threat() -> int:
 ## No room for this kind: the plan goes on without it, and each further try waits longer.
 func _give_up(kind: String) -> void:
 	failed[kind] = failed.get(kind, 0) + 1
+	side.roomy = true
 	skip[kind] = world.time + minf(45.0 * failed[kind], 240.0)
 	if site.get("kind", "") == kind:
 		site = {}
@@ -254,8 +255,8 @@ func _search_on() -> void:
 func _train() -> void:
 	var mine := world.units.filter(func(u): return u.side == side)
 	var harvesters := mine.filter(func(u): return u.kind == "harvester").size() + side.count("harvester")
-	# with a few defenders at home, an unpaid building comes before more soldiers
-	var saving: bool = mine.size() >= 8 and alarm <= 0.0 and not side.lines["yard"].is_empty() and side.lines["yard"][0].waiting
+	# with a few defenders at home, a building that still costs money comes before more soldiers
+	var saving: bool = mine.size() >= 8 and alarm <= 0.0 and not side.lines["yard"].is_empty() and not side.lines["yard"][0].ready and side.credits < 400.0
 	if side.lines["works"].size() < 1:
 		if harvesters < 2 * _count("refinery") and _count("refinery") > 0:
 			world.start(side, "harvester")

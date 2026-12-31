@@ -912,14 +912,14 @@ func _access_problem(kind: String, side: Side, strips: Array[Rect2], bounds: Rec
 		var door := _find_door(Art.solid(side.house, kind, me.position))
 		if door.x < 0 or not nav.connected(door, out):
 			problem = "No room in front of the door"
-		elif nav.path(door, out).size() > _fair_way(door, out, side.human):
+		elif nav.path(door, out).size() > _fair_way(door, out, side.human or side.roomy):
 			problem = "The way to the door is too long"
 	if problem == "":
 		for b in buildings:
 			if not before.has(b):
 				continue
 			var way := nav.path(b.door, out).size()
-			if not nav.connected(b.door, out) or way > maxi(_fair_way(b.door, out, side.human), before[b] + 2):
+			if not nav.connected(b.door, out) or way > maxi(_fair_way(b.door, out, side.human or side.roomy), before[b] + 2):
 				problem = "Would block the way to %s" % b.def.name
 				break
 	nav.reopen(shut)

@@ -5,6 +5,7 @@ extends RefCounted
 var index := 0
 var house := "t"
 var human := false
+var roomy := false                      ## a computer player that found no room: longer roads to its doors are fine too
 var beaten := false
 var level := 1                        ## of the Construction Yard, 1 to 3. It is kept whatever is destroyed.
 var credits := 0.0
