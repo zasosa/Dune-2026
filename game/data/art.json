@@ -17499,6 +17499,21 @@
 ],
 "scale": 0.5,
 "add": false
+},
+"devastator_blast": {
+"size": [
+472,
+462
+],
+"cols": 7,
+"frames": 28,
+"fps": 16,
+"anchor": [
+209.9,
+380.4
+],
+"scale": 0.5,
+"add": false
 }
 },
 "spires": {

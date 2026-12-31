@@ -319,6 +319,20 @@
    ],
    "note": "ring of sand on the ground under the units; start it at each hammer strike (frame 6 of thumper_planted); draw it 2x larger under devastator_blast"
   },
+  "devastator_blast": {
+   "sheet": "devastator_blast.png",
+   "frame": [
+    472,
+    462
+   ],
+   "columns": 7,
+   "frames": 28,
+   "fps": 16,
+   "anchor": [
+    209.9,
+    380.4
+   ]
+  },
   "thumper_planted": {
    "sheet": "thumper_planted.png",
    "frame": [

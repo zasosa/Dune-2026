@@ -124,6 +124,8 @@ func _ready() -> void:
 	world.worms_on = worms
 	world.setup(map, houses, 2500.0, randi(), start_places(map, houses.size()))
 	me = world.sides[0]
+	if "k" in houses:
+		Art.texture("effects/devastator_blast")       # large, so it is loaded before the battle
 	for v: UnitView in unit_views.values():
 		v.player = me
 	me.human = true
@@ -334,12 +336,7 @@ func _on_unit_gone(u: Unit) -> void:
 		sound.play("infdie", _far(u.pos))
 	else:
 		if u.def.traits.has("blast_radius"):
-			var wide: float = u.def.traits.blast_radius
-			if Art.all().effects.has("devastator_blast"):
-				high.add_child(Fx.make("devastator_blast", at + Vector2(0, 10)))
-			else:
-				for i in 7:
-					high.add_child(Fx.make("booml", at + Iso.to_screen(Vector2.from_angle(TAU * i / 6.0) * wide * 0.6 * minf(i, 1.0)), 1.9, randf_range(12.0, 18.0)))
+			high.add_child(Fx.make("devastator_blast", at))
 			low.add_child(Fx.light(at, 900.0, 0.9))
 			low.add_child(Fx.make("thump", at, 2.0))
 		else:

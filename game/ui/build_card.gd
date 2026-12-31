@@ -70,7 +70,7 @@ func _draw() -> void:
 	var t := Art.icon(side.house, kind)
 	var k := minf(pic.size.x / t.get_width(), pic.size.y / t.get_height())
 	var fit := t.get_size() * k
-	draw_texture_rect(t, Rect2(pic.get_center() - fit / 2.0, fit), false, Color.WHITE if open and not busy else Color(0.72, 0.67, 0.64) if open else Color(0.36, 0.33, 0.32))
+	draw_texture_rect(t, Rect2(pic.get_center() - fit / 2.0, fit), false, Color.WHITE if open and not busy else Color(0.72, 0.67, 0.64) if open else Color(0.56, 0.52, 0.50))
 	if active and not ready:
 		var p: float = line[0].progress
 		var top := fit.y * (1.0 - p)
