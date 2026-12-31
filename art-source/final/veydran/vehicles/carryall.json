@@ -1,0 +1,34 @@
+{
+ "name": "carryall",
+ "facings": 64,
+ "columns": 8,
+ "order": "frame 0 flies up the screen, then clockwise in 64 even ground steps",
+ "scale": "double size, drawn like the other vehicles",
+ "frame": [
+  448,
+  276
+ ],
+ "anchor": [
+  172.0,
+  190.0
+ ],
+ "anchor_is": "the ground point under the aircraft when it stands",
+ "largest_opaque": [
+  337,
+  247
+ ],
+ "icon": "carryall_icon.png",
+ "glow": "additive, same frames; one sheet for all looks",
+ "shadow_note": "white = shadow of the standing aircraft on bare ground, without the aircraft itself; push it away by the height",
+ "ground_radius_tiles": 0.7,
+ "sheets": {
+  "empty": "carryall_hull.png",
+  "loaded": "carryall_loaded.png"
+ },
+ "hang": [
+  0,
+  58.0
+ ],
+ "hang_note": "from the carryall's anchor to where the harvester's anchor goes, at double size; same facing for both",
+ "loaded_shadow": "holds the harvester's shadow too, drawn as if the harvester stood on the ground: push it by the height minus hang"
+}

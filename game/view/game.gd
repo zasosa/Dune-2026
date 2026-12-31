@@ -394,6 +394,12 @@ func _on_building(b: Building) -> void:
 	harm.setup(b)
 	high.add_child(harm)
 	v.tree_exiting.connect(harm.queue_free)
+	if b.kind == "airfield":              # large pictures, loaded in the background before the first aircraft is ready
+		for kind: String in Catalog.units(b.side.house):
+			for part: String in Art.aircraft(b.side.house, kind).get("sheets", {}) if Catalog.flies(kind, b.side.house) else {}:
+				var path := "units/%s_%s_%s" % [b.side.house, kind, part]
+				ResourceLoader.load_threaded_request("res://art/%s.png" % path)
+				get_tree().create_timer(3.0, false).timeout.connect(func(): Art.texture(path))
 	if world.time > 0.0:
 		get_tree().create_timer(0.3, false).timeout.connect(func(): _raise_dust(b))
 		if b.side == me:

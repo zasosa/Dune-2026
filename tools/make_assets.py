@@ -320,6 +320,9 @@ def aircraft(h, n):
     x0, y0, x1, y1 = bbox(body); hw = max(ax - x0, x1 - ax)
     o['box'] = [round(float(v) * size, 1) for v in (-hw, y0 - ay, 2 * hw, y1 - y0)]
     if 'hang' in d: o['hang'] = d['hang']
+    if 'rotor' in d:                              # wheels that turn below the holes of the hull
+        r = d['rotor']; shutil.copy(f"{os.path.dirname(path)}/{r['sheet']}", f'{OUT}/units/{h}_{n}_rotor.png')
+        o['rotor'] = dict(size=r['frame'], cols=r['columns'], frames=r['frames'], fps=r['fps'], anchor=r['anchor']); o['rotors'] = [[[px - ax, py - ay] for px, py in f] for f in d['rotors']]
     if 'muzzle' in d: o['muzzle'] = [[[px - ax, py - ay] for px, py in (m if isinstance(m[0], list) else [m])] for m in d['muzzle']]
     shutil.copy(path + '_icon.png', f'{OUT}/icons/{h}_{n}.png')
     return f'{h}_{n}', o

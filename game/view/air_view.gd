@@ -9,7 +9,8 @@ var craft: Aircraft
 var glow: Node2D
 var beat := randf() * 8.0              ## phase of the wings
 var bob := randf() * TAU
-var tilt := 0.0
+var _spin := 0.0                       ## of the fans; they run down on the pad
+var _pace := 0.0
 
 
 func setup(u: Unit) -> void:
@@ -64,6 +65,9 @@ func _process(dt: float) -> void:
 	hull = lerp_angle(hull, craft.facing, 1.0 - exp(-dt / 0.07))
 	var turning := craft.state == Aircraft.State.PAD
 	beat = fposmod(beat + dt * (0.0 if turning else 14.0 if craft.moving() or craft.alt < 0.95 else 11.0), 8.0)
+	if art.has("rotor"):
+		_pace = move_toward(_pace, 0.0 if craft.state == Aircraft.State.PAD else 1.0, dt * 0.7)
+		_spin = fposmod(_spin + art.rotor.fps * _pace * dt, float(art.rotor.frames))
 	if glow:
 		glow.modulate.a = (0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.03 + bob)) if craft.aloft() else 0.0
 		glow.queue_redraw()
@@ -127,6 +131,14 @@ func _draw() -> void:
 		var h := _harvester()
 		h.hull = hull
 		h.part_body(self, _lift() * art.get("scale", 1.0) + _hang())
+	if art.has("rotor"):
+		var r: Dictionary = art.rotor
+		var size := Vector2(r.size[0], r.size[1])
+		var n := int(_spin) % int(r.frames)
+		@warning_ignore("integer_division")
+		var from := Vector2(n % int(r.cols), n / int(r.cols)) * size
+		for spot: Array in art.rotors[frame_of(hull, steps)]:
+			draw_texture_rect_region(Art.texture("units/%s_%s_rotor" % [unit.side.house, unit.kind]), Rect2((Vector2(spot[0], spot[1]) - Vector2(r.anchor[0], r.anchor[1]) + _lift()) * art.scale, size * art.scale), Rect2(from, size))
 	if look.is_empty():
 		_plain(self, Catalog.HOUSES[unit.side.house].color, _lift())
 	else:
