@@ -614,6 +614,14 @@ func test_air() -> String:
 		return "the fifth aircraft does not use the free pad"
 	if World.can_hit(tank.def, more[0]):
 		return "a tank shoots at aircraft"
+	# all go home at once, and each reaches its pad
+	w.order_land(more, b)
+	run(w, 15.0)
+	if more.any(func(x): return x.home and x.state != Aircraft.State.PAD):
+		return "aircraft block each other over the pads"
+	var landed := more.filter(func(x): return x.state == Aircraft.State.PAD).size()
+	if landed < 3 or b.pads.count(null) > 0:
+		return "only %d aircraft landed" % landed
 	# the airfield falls: nobody can reload any more
 	w.order_stop(more)
 	w.remove_building(b)

@@ -241,7 +241,7 @@ func _fly(dt: float) -> void:
 		want = way / far * minf(def.speed, sqrt(2.0 * def.pull * 0.8 * far))
 		if far < 0.6:
 			want = way * 2.5
-	if not trip.get("down", false):
+	if not trip.get("down", false) and not (home and far < 2.5):       # neighbouring pads are closer than aircraft fly
 		for o in world.air:
 			if o != self and o.alt > 0.35 and o.pos.distance_squared_to(pos) < ROOM * ROOM:
 				var off: Vector2 = pos - o.pos

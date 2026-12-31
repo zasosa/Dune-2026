@@ -296,6 +296,40 @@ def effects():
     return o
 
 
+def aircraft(h, n):
+    """Aircraft from art-source/final/<house>/vehicles: the box is that of the body, the shadow is moved by the game."""
+    path = f'{SRC}/final/{HOUSES[h]}/vehicles/{n}'; d = json.load(open(path + '.json')); W, H = d['frame']; ax, ay = d['anchor']; size = .45
+    def cut(f):
+        im = Image.open(f); cols = im.width // W; a = np.asarray(im.convert('RGBA')) if im.mode != 'L' else np.dstack([np.zeros((*im.size[::-1], 3), np.uint8), np.asarray(im)])
+        return a.reshape(-1, H, cols, W, 4).swapaxes(1, 2).reshape(-1, H, W, 4)
+    names = dict(body='_hull', body_shadow='_hull_shadow', loaded='_loaded', loaded_shadow='_loaded_shadow', glow='_glow')
+    o = dict(scale=size, facings=d.get('facings', 32), sheets={}); body = None
+    for k, tail in names.items():
+        f = path + tail + '.png'
+        if not os.path.exists(f) and k == 'body_shadow': f = path + '_shadow.png'
+        if not os.path.exists(f): continue
+        a = cut(f); per = len(a) // o['facings']
+        if k == 'body':
+            body = a
+            if per > 1: o['wings'] = per
+        z = 1
+        if 'shadow' in k:
+            fh, fw = a.shape[1] // 2, a.shape[2] // 2; g = a[:, :fh * 2, :fw * 2].astype(np.uint16); z = 2
+            a = ((g[:, ::2, ::2] + g[:, 1::2, ::2] + g[:, ::2, 1::2] + g[:, 1::2, 1::2] + 2) // 4).astype(np.uint8)
+        m = pack(a, bbox(a), per * 4 if per > 1 else 8, f'{OUT}/units/{h}_{n}_{k}.png'); m['offset'] = [m['corner'][0] * z - ax, m['corner'][1] * z - ay]; del m['corner']; m['zoom'] = z; o['sheets'][k] = m
+    x0, y0, x1, y1 = bbox(body); hw = max(ax - x0, x1 - ax)
+    o['box'] = [round(float(v) * size, 1) for v in (-hw, y0 - ay, 2 * hw, y1 - y0)]
+    if 'hang' in d: o['hang'] = d['hang']
+    if 'muzzle' in d: o['muzzle'] = [[[px - ax, py - ay] for px, py in (m if isinstance(m[0], list) else [m])] for m in d['muzzle']]
+    shutil.copy(path + '_icon.png', f'{OUT}/icons/{h}_{n}.png')
+    return f'{h}_{n}', o
+
+
+def fleet():
+    """Every aircraft that has been drawn."""
+    return dict(aircraft(h, n) for h in HOUSES for n in ('carryall', 'ornithopter') if os.path.exists(f'{SRC}/final/{HOUSES[h]}/vehicles/{n}.json'))
+
+
 def some_buildings(names):
     path = ROOT + '/game/data/art.json'; cat = json.load(open(path))
     for h in HOUSES:
@@ -316,6 +350,9 @@ def some_units(names):
 def main():
     if sys.argv[1:2] == ['units']: return some_units(sys.argv[2:])
     if sys.argv[1:2] == ['buildings']: return some_buildings(sys.argv[2:])
+    if sys.argv[1:2] == ['aircraft']:
+        path = ROOT + '/game/data/art.json'; cat = json.load(open(path)); cat['aircraft'] = fleet(); print({k: (d['box'], {p: s['size'] for p, s in d['sheets'].items()}) for k, d in cat['aircraft'].items()})
+        return json.dump(cat, open(path, 'w'), indent=0)
     for d in ('buildings', 'units', 'icons', 'effects'): os.makedirs(f'{OUT}/{d}', exist_ok=True)
     concrete()
     with Pool(4) as p:
@@ -331,7 +368,7 @@ def main():
     pieces = json.load(open(f'{SRC}/pieces/pieces.json'))
     for i in (1, 2, 3, 4):
         shutil.copy(f'{SRC}/pieces/spire{i}.png', f'{OUT}/effects/'); cat['spires'][str(i)] = pieces[f'spire{i}']
-    cat['props'] = props(); cat['panel'] = {}; os.makedirs(f'{OUT}/panel', exist_ok=True)
+    cat['aircraft'] = fleet(); cat['props'] = props(); cat['panel'] = {}; os.makedirs(f'{OUT}/panel', exist_ok=True)
     for h, name in HOUSES.items():
         cat['panel'][h] = json.load(open(f'{SRC}/panel/{name}/panel.json'))['colors']
         for f in os.listdir(f'{SRC}/panel/{name}'):
