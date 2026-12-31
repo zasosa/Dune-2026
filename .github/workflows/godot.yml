@@ -30,12 +30,12 @@ jobs:
       - name: Tests
         run: |
           t() { godot --headless --path game -s res://tests/run.gd -- "$@" 2>&1; }
-          t names concrete crossing placement economy crowded production battle worms > base.txt &
+          t names concrete crossing placement economy crowded production battle worms units > base.txt &
           printf '%s\n' crimson_rift governors_valley six_citadels long_erg burial_ring throne_basin river_of_dust eight_winds long_road twin_landings |
             xargs -P 3 -I{} sh -c 'MAP={} godot --headless --path game -s res://tests/run.gd -- large > large_{}.txt 2>&1 || true'
           wait || true; cat base.txt large_*.txt | tee tests.txt
           godot --headless --audio-driver Dummy --path game -s res://tests/sounds.gd 2>&1 | tee sounds.txt; grep -q '^ok   sounds' sounds.txt
-          ! grep -E 'SCRIPT ERROR|FAIL' tests.txt && [ "$(grep -c '^ok' tests.txt)" = 19 ]
+          ! grep -E 'SCRIPT ERROR|FAIL' tests.txt && [ "$(grep -c '^ok' tests.txt)" = 20 ]
       - name: Export
         run: |
           mkdir -p out/linux/Sunrift out/windows out/mac

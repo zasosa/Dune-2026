@@ -26,6 +26,7 @@ const PULL := 4.0                     ## speeding up and braking, tiles per seco
 const BRAKE := 5.0
 const SHOT_SPEED := {"bullet": 26.0, "shell": 15.0, "rocket": 8.5, "siege": 8.5, "sonic": 11.0, "plasma": 10.0, "gas": 8.5}
 const HOMING := ["rocket", "siege", "plasma", "gas"]
+const FUSE := 0.8                      ## seconds to set the charge
 const CHARGE_REACH := 1.7              ## how close to the walls a saboteur has to get
 
 var map: Dictionary
@@ -1394,7 +1395,15 @@ func _fight(u: Unit, dt: float) -> void:
 		return
 	if u.def.weapon == "charge":
 		if u.target is Building and _in_reach(u.pos, u.target, CHARGE_REACH):
-			_blow_up(u, u.target)
+			u.path.clear()
+			u.goal = u.next
+			if not u.moving():
+				_turn(u, (u.target.middle() - u.pos).angle(), dt)
+				u.fuse += dt
+				if u.fuse >= FUSE:
+					_blow_up(u, u.target)
+		else:
+			u.fuse = 0.0
 		return
 	var near := _in_reach(u.pos, u.target, u.def.reach)
 	if near and u.order in [Unit.Order.ATTACK, Unit.Order.HUNT]:

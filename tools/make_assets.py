@@ -23,6 +23,8 @@ BUILDINGS = dict(yard=(0, 0, 3, 3, .86), refinery=(1, 0, 3, 3, .86), works=(2, 0
 # source strip, turret strip present, drawing scale, ground point below the canvas centre (source px)
 VEHICLES = dict(tank=('tank', True, .68, 20), launcher=('salvo', True, .72, 28), buggy=('raid', False, .68, 16), harvester=('haul', False, .62, 20))
 SOLDIERS = dict(rifleman=('troop', 1.0, 18), rocketeer=('lance', 1.0, 18))
+# units only one house has; make_assets.py units NAME... packs just these
+SPECIALS = dict(sonic_tank='i', devastator='k', deviator='v', saboteur='v', fedaykin='t', thumper='t', rocket_buggy='t', sand_crawler='t')
 UNIT_CELL = dict(tank=(0, 2), buggy=(1, 2), harvester=(2, 2), rifleman=(3, 2), launcher=(0, 3))
 
 
@@ -181,7 +183,7 @@ def final_unit(h, n, path):
     def cut(f):
         im = Image.open(f); cols = im.width // W; a = np.asarray(im.convert('RGBA')) if im.mode != 'L' else np.dstack([np.zeros((*im.size[::-1], 3), np.uint8), np.asarray(im)])
         return a.reshape(-1, H, cols, W, 4).swapaxes(1, 2).reshape(-1, H, W, 4)
-    soldier = n in SOLDIERS
+    soldier = 'columns' in d and isinstance(d['columns'], dict)
     parts = {'body': '', 'body_shadow': '_shadow'} if soldier else {'body': '_hull', 'body_shadow': '_hull_shadow', 'turret': '_turret', 'turret_shadow': '_turret_shadow'}
     parts = {k: cut(path + v + '.png') for k, v in parts.items() if os.path.exists(path + v + '.png')}
     if soldier and 'fall' in d: parts |= {'fall': cut(path + '_fall.png'), 'fall_shadow': cut(path + '_fall_shadow.png')}
@@ -217,7 +219,8 @@ def final_unit(h, n, path):
         o['turret_offset'] = d['turret_offset']
     if 'muzzle' in d: o['muzzle'] = [[[px - ax, py - ay] for px, py in (m if isinstance(m[0], list) else [m])] for m in d['muzzle']]
     o['box'] = [round(float(v) * size, 1) for v in (-hw, top, 2 * hw, low - top)]
-    if n in UNIT_CELL: icon(lift(h, *UNIT_CELL[n]), h, n)
+    if os.path.exists(path + '_icon.png'): shutil.copy(path + '_icon.png', f'{OUT}/icons/{h}_{n}.png')
+    elif n in UNIT_CELL: icon(lift(h, *UNIT_CELL[n]), h, n)
     else:                                          # facing the viewer
         im = Image.fromarray(parts['body'][facings // 2 * row], 'RGBA'); icon(im.crop(im.getbbox()), h, n)
     return f'{h}_{n}', o
@@ -280,11 +283,19 @@ def props():
     return cat
 
 
+def some_units(names):
+    path = ROOT + '/game/data/art.json'; cat = json.load(open(path))
+    for n in names:
+        k, d = unit((SPECIALS[n], n)); cat['units'][k] = d; print(k, d['box'], {p: (s['size'], s['cols']) for p, s in d['sheets'].items()})
+    json.dump(cat, open(path, 'w'), indent=0)
+
+
 def main():
+    if sys.argv[1:2] == ['units']: return some_units(sys.argv[2:])
     for d in ('buildings', 'units', 'icons', 'effects'): os.makedirs(f'{OUT}/{d}', exist_ok=True)
     concrete()
     with Pool(4) as p:
-        b = p.map_async(building, [(h, n) for h in HOUSES for n in BUILDINGS]); u = p.map_async(unit, [(h, n) for h in HOUSES for n in [*VEHICLES, *SOLDIERS]])
+        b = p.map_async(building, [(h, n) for h in HOUSES for n in BUILDINGS]); u = p.map_async(unit, [(h, n) for h in HOUSES for n in [*VEHICLES, *SOLDIERS]] + [(h, n) for n, h in SPECIALS.items() if os.path.exists(f'{SRC}/final/{HOUSES[h]}/vehicles/{n}.json')])
         cat = dict(buildings=dict(b.get()), units=dict(u.get()), effects={}, spires={})
     e = json.load(open(f'{SRC}/effects/effects.json'))
     for n, d in e['effects'].items():

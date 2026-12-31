@@ -9,6 +9,7 @@ var side: Side                       ## whom it obeys
 var owner: Side                      ## who built it; differs from side while it is under gas
 var gassed := 0.0                    ## seconds until it returns to its owner
 var immune := 0.0                    ## seconds in which gas does nothing
+var fuse := 0.0                      ## seconds a saboteur has been setting the charge
 var planted := 0.0                   ## seconds a thumper goes on beating
 var seen_by := {}                    ## sides that have someone close enough to see a hidden soldier
 var def: Dictionary

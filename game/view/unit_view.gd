@@ -1,6 +1,8 @@
 class_name UnitView
 extends Node2D
 
+const BEAT := 1.25                    ## seconds between two blows of a thumper, as in the rules
+
 var unit: Unit
 var player: Side                      ## who looks at the screen
 var art: Dictionary
@@ -106,6 +108,9 @@ func _soldier_frame() -> int:
 		var at := f * int(art.row)
 		if unit.moving():                    # the step follows the ground covered, so feet do not slide
 			return at + int(art.walk[int(unit.walked / float(art.cycle) * art.walk.size()) % art.walk.size()])
+		var busy: float = unit.fuse if unit.fuse > 0.0 else unit.def.traits.get("thump_seconds", 0.0) - unit.planted if unit.planted > 0.0 else -1.0
+		if busy >= 0.0 and art.fire.size() > 3:        # kneels and sets the device down
+			return at + int(art.fire[mini(int(busy * 10.0), art.fire.size() - 1)])
 		if unit.fired < 0.36:                # one picture, or kick, settle and aim
 			return at + int(art.fire[(1 + int(unit.fired / 0.12)) % 3 if art.fire.size() == 3 else 0])
 		if unit.target:                      # aims
@@ -140,6 +145,8 @@ func draw_shadow(on: CanvasItem) -> void:
 	if modulate.a < 0.4:
 		return
 	on.draw_set_transform(position)
+	if _device(on, "thumper_planted_shadow"):
+		return
 	if unit.def.foot:
 		_part(on, "body_shadow", _soldier_frame())
 		return
@@ -148,7 +155,21 @@ func draw_shadow(on: CanvasItem) -> void:
 		_part(on, "turret_shadow", frame_of(gun, steps), _gun_place())
 
 
+## The planted thumper: a loop of its hammer, once the man has set it down.
+func _device(on: CanvasItem, part: String) -> bool:
+	if unit.planted <= 0.0 or not Art.all().effects.has("thumper_planted") or unit.def.traits.thump_seconds - unit.planted < 0.8:
+		return false
+	var d: Dictionary = Art.all().effects[part]
+	var size := Vector2(d.size[0], d.size[1])
+	var n := int(fposmod(-unit.planted / BEAT, 1.0) * d.frames) % int(d.frames)
+	@warning_ignore("integer_division")
+	on.draw_texture_rect_region(Art.texture("effects/" + part), Rect2(-Vector2(d.anchor[0], d.anchor[1]) * d.scale, size * d.scale), Rect2(Vector2(n % int(d.cols), n / int(d.cols)) * size, size))
+	return true
+
+
 func _draw() -> void:
+	if _device(self, "thumper_planted"):
+		return
 	if unit.def.foot:
 		_part(self, "body", _soldier_frame())
 		return
