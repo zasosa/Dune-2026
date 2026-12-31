@@ -1,6 +1,6 @@
 # Notices
 
-Sunrift is an original game. Names, rules text, maps, ground painting, sounds and music were made for it. Buildings and
+Sunrift is an original game. Names, rules text, maps, ground painting, wrecks, explosions, panel art, sounds and music were made for it. Buildings and
 menu pictures are cut from pictures supplied by the project's owner; vehicles and soldiers were modelled after them.
 
 It runs on the Godot Engine 4.8 (MIT licence, see `GODOT-LICENSE.txt` and `GODOT-COPYRIGHT.txt`) and uses the font

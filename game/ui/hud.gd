@@ -15,6 +15,8 @@ var pages := {}
 var tab := "buildings"
 var info_title := Look.label("", 22, Look.GOLD)
 var info_text := Look.label("", 19)
+var about_room := Control.new()
+var fitted := ""
 var over_kind := ""
 var feed := VBoxContainer.new()
 var clock := Look.label("", 20, Look.DIM)
@@ -102,7 +104,14 @@ func _ready() -> void:
 	info_text.custom_minimum_size.x = WIDTH - 40
 	about.add_child(info_title)
 	about.add_child(info_text)
-	var about_ := _inset(about)
+	# The text gets the room that is left and never pushes the buttons below it off the screen.
+	about_room.clip_contents = true
+	about_room.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	about_room.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	about.set_anchors_preset(Control.PRESET_FULL_RECT)
+	about_room.add_child(about)
+	about_room.resized.connect(_fit_text)
+	var about_ := _inset(about_room)
 	about_.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(about_)
 	var row2 := HBoxContainer.new()
@@ -194,6 +203,8 @@ func _process(dt: float) -> void:
 			PaintedFrame.dress(tools[t], game.me.house, game.tool == t)
 	_tool_shown = game.tool
 	_describe()
+	if fitted != info_text.text:
+		_fit_text()
 
 
 func _describe() -> void:
@@ -326,3 +337,14 @@ func _unhandled_key_input(e: InputEvent) -> void:
 	if e.is_action_pressed("ui_cancel") and curtain and not game.world.over:
 		_uncover()
 		get_viewport().set_input_as_handled()
+
+
+## Makes the description smaller until it fits the room above the bottom buttons.
+func _fit_text() -> void:
+	var font := info_text.get_theme_font("font")
+	var room := about_room.size.y - info_title.get_combined_minimum_size().y
+	var points := 19
+	while points > 13 and font.get_multiline_string_size(info_text.text, HORIZONTAL_ALIGNMENT_LEFT, about_room.size.x, points).y > room:
+		points -= 1
+	info_text.add_theme_font_size_override("font_size", points)
+	fitted = info_text.text
