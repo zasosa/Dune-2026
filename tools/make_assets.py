@@ -63,7 +63,8 @@ def slab(w, d, W, H, ox, oy, dark):
 
 
 # finished pictures from the art thread, in art-source/final/<house>; houses without them use the faction sheets
-FINAL = dict(yard='yard', refinery='refinery', works='works', power='powerplant', radar='outpost', rocket_post='rocketpost', barracks='barracks')
+FINAL = dict(yard='yard', refinery='refinery', works='works', power='powerplant', radar='outpost', rocket_post='rocketpost', barracks='barracks', yard2='yard2', yard3='yard3', airfield='airfield')
+LATER = ('yard2', 'yard3', 'airfield')          # came after the first set; the game borrows a picture where one is missing
 
 
 def moving(d, h, n, path, im):
@@ -78,9 +79,13 @@ def moving(d, h, n, path, im):
     if os.path.exists(f'{path}/{FINAL[n]}_glow.png'): shutil.copy(f'{path}/{FINAL[n]}_glow.png', f'{OUT}/anim/{h}_{n}_glow.png'); extra['glow'] = True
     u = f'{SRC}/unfold/{HOUSES[h]}'
     if os.path.exists(u + '/buildings.json'):
-        e = json.load(open(u + '/buildings.json')); e = e.get('buildings', e)[FINAL[n]]['unfold']; os.makedirs(f'{OUT}/unfold', exist_ok=True); shutil.copy(f"{u}/{e['sheet']}", f'{OUT}/unfold/{h}_{n}.png')
+        e = json.load(open(u + '/buildings.json')); e = e.get('buildings', e).get(FINAL[n], {}).get('unfold')
+    else: e = None
+    if e:
+        os.makedirs(f'{OUT}/unfold', exist_ok=True); shutil.copy(f"{u}/{e['sheet']}", f'{OUT}/unfold/{h}_{n}.png')
         extra['unfold'] = dict(size=e['frame'], cols=e['columns'], frames=e['frames'], fps=e['fps'], at=e['at'])
     if d.get('smoke'): extra['smoke'] = d['smoke']
+    if d.get('pads'): extra['pads'] = [[x / 2, y / 2] for x, y in d['pads']]
     return parts, extra
 
 
@@ -263,8 +268,6 @@ def concrete():
     for i in (1, 2, 3): shutil.copy(f'{SRC}/sand/patch_{i}x{i}.png', f'{OUT}/sand/')
     for h in 'kiv':
         for i in (1, 2, 3): shutil.copy(f'{SRC}/concrete/slab_{"dark" if h == "k" else "tan"}_{i}x{i}.png', f'{OUT}/icons/{h}_slab{i}.png')
-        path = f'{SRC}/final/{HOUSES[h]}'; im = Image.open(path + '/yard.png').convert('RGBA'); moving(json.load(open(path + '/buildings.json'))['buildings']['yard'], h, 'yard', path, im); im = np.asarray(im).copy(); im[..., 3] = np.minimum(im[..., 3], np.asarray(Image.open(path + '/yard_solid.png').convert('L')))
-        icon(Image.fromarray(im, 'RGBA'), h, 'upgrade')
 
 
 def props():
@@ -293,6 +296,15 @@ def effects():
     return o
 
 
+def some_buildings(names):
+    path = ROOT + '/game/data/art.json'; cat = json.load(open(path))
+    for h in HOUSES:
+        for n in names:
+            if n not in json.load(open(f'{SRC}/final/{HOUSES[h]}/buildings.json'))['buildings']: print('missing', h, n); continue
+            k, d = final_building(h, n, f'{SRC}/final/{HOUSES[h]}'); cat['buildings'][k] = d; print(k, len(d['mask']), d['origin'], d.get('pads'), 'unfold' in d)
+    json.dump(cat, open(path, 'w'), indent=0)
+
+
 def some_units(names):
     path = ROOT + '/game/data/art.json'; cat = json.load(open(path))
     cat['effects'] |= effects()
@@ -303,10 +315,11 @@ def some_units(names):
 
 def main():
     if sys.argv[1:2] == ['units']: return some_units(sys.argv[2:])
+    if sys.argv[1:2] == ['buildings']: return some_buildings(sys.argv[2:])
     for d in ('buildings', 'units', 'icons', 'effects'): os.makedirs(f'{OUT}/{d}', exist_ok=True)
     concrete()
     with Pool(4) as p:
-        b = p.map_async(building, [(h, n) for h in HOUSES for n in BUILDINGS]); u = p.map_async(unit, [(h, n) for h in HOUSES for n in [*VEHICLES, *SOLDIERS] if h + n not in DROPPED] + [(h, n) for n, h in SPECIALS.items() if os.path.exists(f'{SRC}/final/{HOUSES[h]}/vehicles/{n}.json')])
+        b = p.map_async(building, [(h, n) for h in HOUSES for n in [*BUILDINGS, *LATER] if n in BUILDINGS or n in json.load(open(f'{SRC}/final/{HOUSES[h]}/buildings.json'))['buildings']]); u = p.map_async(unit, [(h, n) for h in HOUSES for n in [*VEHICLES, *SOLDIERS] if h + n not in DROPPED] + [(h, n) for n, h in SPECIALS.items() if os.path.exists(f'{SRC}/final/{HOUSES[h]}/vehicles/{n}.json')])
         cat = dict(buildings=dict(b.get()), units=dict(u.get()), effects={}, spires={})
     cat['effects'] |= effects()
     s = json.load(open(f'{SRC}/smoke/smoke.json')); shutil.copy(f'{SRC}/smoke/smoke.png', f'{OUT}/anim/smoke.png')

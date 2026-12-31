@@ -45,6 +45,9 @@ var hold := 0.0                      ## stays aside this long before driving on
 var fuss := 0                        ## how often it was held up since the last order
 var think := 0.0
 # harvester
+var lift: Unit                        ## the carryall that comes for it
+var held := false                     ## stands still so that the carryall can take it
+var carried := false                  ## hangs under a carryall and is nowhere on the ground
 var docking := 0.0                    ## seconds stood still on the way to the refinery's door
 var cleared := 0                      ## how often others were sent out of its way
 var swallowed := false
@@ -55,6 +58,11 @@ var refinery: Building
 
 func max_hp() -> float:
 	return def.hp
+
+
+## What its enemies' weapons have to get through.
+func armor() -> String:
+	return def.armor
 
 
 func moving() -> bool:

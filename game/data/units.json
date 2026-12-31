@@ -14,56 +14,65 @@
   "foot",
   "light",
   "heavy",
-  "building"
+  "building",
+  "air"
  ],
  "effect": {
   "bullet": {
    "foot": 1.0,
    "light": 0.6,
    "heavy": 0.25,
-   "building": 0.2
+   "building": 0.2,
+   "air": 0.25
   },
   "shell": {
    "foot": 0.45,
    "light": 1.0,
    "heavy": 1.0,
-   "building": 0.8
+   "building": 0.8,
+   "air": 0.0
   },
   "rocket": {
    "foot": 0.3,
    "light": 1.0,
    "heavy": 1.25,
-   "building": 0.9
+   "building": 0.9,
+   "air": 1.0
   },
   "siege": {
    "foot": 0.5,
    "light": 0.7,
    "heavy": 0.6,
-   "building": 1.5
+   "building": 1.5,
+   "air": 0.0
   },
   "sonic": {
    "foot": 0.6,
    "light": 0.85,
    "heavy": 0.8,
-   "building": 0.7
+   "building": 0.7,
+   "air": 0.0
   },
   "plasma": {
    "foot": 0.65,
    "light": 0.8,
    "heavy": 1.0,
-   "building": 0.9
+   "building": 0.9,
+   "air": 0.0
   },
   "gas": {
    "foot": 0.0,
    "light": 0.0,
    "heavy": 0.0,
-   "building": 0.0
+   "building": 0.0,
+   "air": 0.0
   },
   "charge": {
    "foot": 0.0,
    "light": 0.0,
    "heavy": 0.0,
-   "building": 1.0
+   "building": 1.0,
+   "air": 0.0
   }
  },
  "houses": {
@@ -186,7 +195,7 @@
     "from": "works",
     "needs": [
      "works",
-     "radar"
+     "level2"
     ],
     "foot": false,
     "turret": true,
@@ -212,7 +221,7 @@
     "from": "works",
     "needs": [
      "works",
-     "radar"
+     "level3"
     ],
     "foot": false,
     "turret": false,
@@ -249,6 +258,58 @@
     "pull": 3.2,
     "traits": {},
     "art": "existing"
+   },
+   "ornithopter": {
+    "name": "Ornithopter",
+    "role": "Light aircraft",
+    "text": "Fast strike on vehicles with four rockets, then home to reload.",
+    "cost": 600,
+    "time": 16.0,
+    "hp": 150,
+    "armor": "air",
+    "speed": 6.5,
+    "weapon": "rocket",
+    "damage": 45,
+    "reload": 0.35,
+    "reach": 5.0,
+    "sight": 7.0,
+    "from": "airfield",
+    "needs": [
+     "airfield"
+    ],
+    "foot": false,
+    "turret": false,
+    "turn": 3.2,
+    "pull": 9.0,
+    "traits": {
+     "ammo": 4
+    },
+    "art": "new"
+   },
+   "carryall": {
+    "name": "Carryall",
+    "role": "Transport",
+    "text": "Flies harvesters to the spice and back on its own, and lifts them away from worms.",
+    "cost": 500,
+    "time": 15.0,
+    "hp": 200,
+    "armor": "air",
+    "speed": 7.0,
+    "weapon": "",
+    "damage": 0,
+    "reload": 0.0,
+    "reach": 0.0,
+    "sight": 0.0,
+    "from": "airfield",
+    "needs": [
+     "airfield"
+    ],
+    "foot": false,
+    "turret": false,
+    "turn": 2.6,
+    "pull": 6.0,
+    "traits": {},
+    "art": "new"
    }
   },
   "k": {
@@ -370,7 +431,7 @@
     "from": "works",
     "needs": [
      "works",
-     "radar"
+     "level2"
     ],
     "foot": false,
     "turret": true,
@@ -396,7 +457,7 @@
     "from": "works",
     "needs": [
      "works",
-     "radar"
+     "level3"
     ],
     "foot": false,
     "turret": false,
@@ -434,6 +495,31 @@
     "pull": 3.2,
     "traits": {},
     "art": "existing"
+   },
+   "carryall": {
+    "name": "Carryall",
+    "role": "Transport",
+    "text": "Flies harvesters to the spice and back on its own, and lifts them away from worms.",
+    "cost": 500,
+    "time": 15.0,
+    "hp": 200,
+    "armor": "air",
+    "speed": 7.0,
+    "weapon": "",
+    "damage": 0,
+    "reload": 0.0,
+    "reach": 0.0,
+    "sight": 0.0,
+    "from": "airfield",
+    "needs": [
+     "airfield"
+    ],
+    "foot": false,
+    "turret": false,
+    "turn": 2.6,
+    "pull": 6.0,
+    "traits": {},
+    "art": "new"
    }
   },
   "v": {
@@ -555,7 +641,7 @@
     "from": "barracks",
     "needs": [
      "barracks",
-     "radar"
+     "level2"
     ],
     "foot": true,
     "turret": false,
@@ -583,7 +669,7 @@
     "from": "works",
     "needs": [
      "works",
-     "radar"
+     "level3"
     ],
     "foot": false,
     "turret": false,
@@ -620,6 +706,31 @@
     "pull": 3.2,
     "traits": {},
     "art": "existing"
+   },
+   "carryall": {
+    "name": "Carryall",
+    "role": "Transport",
+    "text": "Flies harvesters to the spice and back on its own, and lifts them away from worms.",
+    "cost": 500,
+    "time": 15.0,
+    "hp": 200,
+    "armor": "air",
+    "speed": 7.0,
+    "weapon": "",
+    "damage": 0,
+    "reload": 0.0,
+    "reach": 0.0,
+    "sight": 0.0,
+    "from": "airfield",
+    "needs": [
+     "airfield"
+    ],
+    "foot": false,
+    "turret": false,
+    "turn": 2.6,
+    "pull": 6.0,
+    "traits": {},
+    "art": "new"
    }
   },
   "t": {
@@ -747,7 +858,7 @@
     "from": "works",
     "needs": [
      "works",
-     "radar"
+     "level2"
     ],
     "foot": false,
     "turret": false,
@@ -775,7 +886,7 @@
     "from": "barracks",
     "needs": [
      "barracks",
-     "radar"
+     "level3"
     ],
     "foot": true,
     "turret": false,
@@ -814,6 +925,31 @@
     "pull": 3.2,
     "traits": {},
     "art": "existing"
+   },
+   "carryall": {
+    "name": "Carryall",
+    "role": "Transport",
+    "text": "Flies harvesters to the spice and back on its own, and lifts them away from worms.",
+    "cost": 500,
+    "time": 15.0,
+    "hp": 200,
+    "armor": "air",
+    "speed": 7.0,
+    "weapon": "",
+    "damage": 0,
+    "reload": 0.0,
+    "reach": 0.0,
+    "sight": 0.0,
+    "from": "airfield",
+    "needs": [
+     "airfield"
+    ],
+    "foot": false,
+    "turret": false,
+    "turn": 2.6,
+    "pull": 6.0,
+    "traits": {},
+    "art": "new"
    }
   }
  }

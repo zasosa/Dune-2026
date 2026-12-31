@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dyw473yn31ej5"
-path="res://.godot/imported/v_upgrade.png-67c220dcaa25767ac9878743793323c5.ctex"
+uid="uid://dyt5lss72u6vh"
+path="res://.godot/imported/v_yard2.png-7ced36a8e1ae17cc53b91bc474f14875.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/icons/v_upgrade.png"
-dest_files=["res://.godot/imported/v_upgrade.png-67c220dcaa25767ac9878743793323c5.ctex"]
+source_file="res://art/shadows/v_yard2.png"
+dest_files=["res://.godot/imported/v_yard2.png-7ced36a8e1ae17cc53b91bc474f14875.ctex"]
 
 [params]
 

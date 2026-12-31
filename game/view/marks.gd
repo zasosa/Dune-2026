@@ -22,8 +22,16 @@ func _process(dt: float) -> void:
 
 
 func _draw() -> void:
+	for a in game.world.air:
+		var mine := a.side == game.me
+		if game.selected.has(a) or game.hovered == a or a.hp < a.max_hp() * 0.99 or (mine and a.max_ammo() > 0 and a.ammo < a.max_ammo()):
+			var at: Vector2 = game.unit_views[a].middle_on_screen() + Vector2(-26, Art.unit_box(a.kind).position.y - 7)
+			_bar(at, 52.0, a.hp / a.max_hp())
+			if mine:
+				for i in a.max_ammo():         # one light for each rocket
+					draw_circle(at + Vector2(6 + i * 9, 10), 3.2, Color(1.0, 0.7, 0.25) if i < a.ammo else Color(0.2, 0.15, 0.12, 0.8), true, -1.0, true)
 	for u in game.world.units:
-		if not game.world.seen(u, game.me):
+		if u.carried or not game.world.seen(u, game.me):
 			continue
 		if game.selected.has(u) or game.hovered == u or u.hp < u.max_hp() * 0.99:
 			var b := Art.unit_box(u.kind)
@@ -44,7 +52,7 @@ func _draw() -> void:
 		if game.chosen == b:
 			_foot(b.rect(), Color(0.75, 1.0, 0.65), 2.5)
 			if b.rally.x >= 0:
-				draw_dashed_line(Iso.center_on_screen(b.door), Iso.center_on_screen(b.rally), Color(0.7, 1, 0.6, 0.8), 2.0, 9.0)
+				draw_dashed_line(Iso.center_on_screen(b.door) if b.door.x >= 0 else Iso.to_screen(b.middle()), Iso.center_on_screen(b.rally), Color(0.7, 1, 0.6, 0.8), 2.0, 9.0)
 				draw_circle(Iso.center_on_screen(b.rally), 5.0, Color(0.7, 1, 0.6))
 		if b.repairing:
 			_text(b.bounds.get_center(), "Repairing", Color(0.7, 1, 0.6))

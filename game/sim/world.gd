@@ -20,6 +20,10 @@ signal wormsign(worm: Worm, prey: Unit)
 signal worm_strikes(worm: Worm)
 signal turned(u: Unit)                ## gas made it change sides, or wore off
 signal thumped(u: Unit)
+signal lifted(u: Unit)                ## a carryall took it up
+signal upgraded(side: Side)
+
+const NOWHERE := Rect2(-1.0e6, -1.0e6, 1.0, 1.0)       ## claim of a unit that is not on the ground
 
 const LAG := 0.14                     ## seconds the picture runs behind
 const PULL := 4.0                     ## speeding up and braking, tiles per second squared
@@ -39,6 +43,7 @@ var props: Array[Dictionary] = []      ## wrecks and bones: name, cell, flat, st
 var wreckage := {}                     ## tiles that a wreck closes
 var sides: Array[Side] = []
 var units: Array[Unit] = []
+var air: Array[Aircraft] = []          ## aircraft are not among the units: nothing on the ground is in their way
 var buildings: Array[Building] = []
 var shots: Array[Dictionary] = []
 var navs := {}
@@ -69,6 +74,8 @@ func setup(map_data: Dictionary, houses: Array, start_credits: float, seed_value
 	for house: String in houses:
 		kinds.merge(Catalog.units(house))
 	for kind: String in kinds:
+		if kinds[kind].from == "airfield":
+			continue
 		var nav := Nav.new()
 		nav.setup(kind, size, terrain)
 		navs[kind] = nav
@@ -199,7 +206,12 @@ func id() -> int:
 func _take_away(u: Unit) -> void:
 	u.alive = false
 	_leave_door(u)
-	units.erase(u)
+	if u is Aircraft:
+		u.lose_load()
+		u._take_off()
+		air.erase(u)
+	else:
+		units.erase(u)
 	unit_removed.emit(u)
 
 
@@ -224,6 +236,23 @@ func add_unit(kind: String, side: Side, cell: Vector2i) -> Unit:
 	units.append(u)
 	unit_added.emit(u)
 	return u
+
+
+## `at` in tiles. With a landing pad it stands there, otherwise it is in the air.
+func add_aircraft(kind: String, side: Side, at: Vector2, from: Building = null, pad := -1) -> Aircraft:
+	var a := Aircraft.new()
+	a.setup(self, kind, side)
+	a.put(at)
+	if from and pad >= 0:
+		a.home = from
+		a.pad = pad
+		from.pads[pad] = a
+		a.put(from.pad_at(pad))
+		a.state = Aircraft.State.PAD
+		a.alt = 0.0
+	air.append(a)
+	unit_added.emit(a)
+	return a
 
 
 func claims_hit(area: Rect2, skip: Unit = null) -> Array[Unit]:
@@ -315,6 +344,15 @@ func send(u: Unit, to: Vector2i) -> void:
 
 ## Sends a group; everyone gets a place of their own near the target.
 func order_move(group: Array[Unit], to: Vector2i, hunt := false) -> void:
+	var up := 0
+	for u in group:                       # aircraft hover beside each other over the place
+		if u is Aircraft:
+			u.fly_to(Iso.center(to) + (Vector2.from_angle(up * 2.4) * Aircraft.ROOM * sqrt(up)))
+			if hunt and u.armed():
+				u.order = Unit.Order.HUNT
+			up += 1
+	if up > 0:
+		group = group.filter(func(u): return not u is Aircraft)
 	var places: Array[Rect2] = []
 	var sorted := group.duplicate()
 	var on := Iso.center(to)
@@ -363,6 +401,9 @@ func order_attack(group: Array[Unit], what: RefCounted) -> void:
 			if u.def.weapon == "gas":            # drives along and looks for something it can turn
 				order_move([u] as Array[Unit], Vector2i(what.middle().floor()), true)
 			continue
+		if u is Aircraft:
+			u.attack(what)
+			continue
 		u.order = Unit.Order.ATTACK
 		u.target = what
 		u.think = 0.0
@@ -371,6 +412,9 @@ func order_attack(group: Array[Unit], what: RefCounted) -> void:
 
 func order_stop(group: Array[Unit]) -> void:
 	for u in group:
+		if u is Aircraft:
+			u.halt()
+			continue
 		_leave_door(u)
 		u.path.clear()
 		u.goal = u.next
@@ -398,6 +442,20 @@ func order_unload(group: Array[Unit], b: Building) -> void:
 			u.order = Unit.Order.HARVEST
 			u.path.clear()
 			_queue_at(u, b)
+
+
+## Back to the pads of this airfield, or of another one if it is full.
+func order_land(group: Array[Unit], b: Building) -> void:
+	for u in group:
+		if u is Aircraft and u.state != Aircraft.State.PAD:
+			u._drop_plans()
+			u.escort = null
+			if u.home == null and b.pads.has(null):
+				u.home = b
+				u.pad = b.pads.find(null)
+				b.pads[u.pad] = u
+			u.no_pad = 0.0
+			u.go_home()
 
 
 ## The picture follows the unit softly. The claim covers both, so the picture has its place for itself.
@@ -610,7 +668,7 @@ func _way_clear_of(o: Unit, lane: Array[Rect2], around: Array[Unit]) -> Array[Ve
 
 ## Parked, or held up for so long that both would wait for each other forever.
 func _can_step_aside(o: Unit) -> bool:
-	if o.planted > 0.0 or o.moving() or o.target != null or not (o.parked() or o.tries > 2):
+	if o.planted > 0.0 or o.carried or o.held or o.moving() or o.target != null or not (o.parked() or o.tries > 2):
 		return false
 	return o.job in ["go", "dock", "wait"] if o.order == Unit.Order.HARVEST else true
 
@@ -935,6 +993,8 @@ func add_building(kind: String, side: Side, cell: Vector2i) -> Building:
 				shut.append(c)
 		navs[k].close(shut)
 		b.blocked[k] = shut
+	if kind == "airfield":
+		b.pads = [null, null, null, null]
 	if kind in ["yard", "refinery", "works", "barracks"]:
 		b.door = _find_door(b.solid())
 	buildings.append(b)
@@ -992,7 +1052,7 @@ func has(side: Side, kind: String) -> bool:
 func missing(side: Side, kind: String) -> Array[String]:
 	var list: Array[String] = []
 	for n: String in Catalog.info(kind, side.house).needs:
-		if not (side.upgraded if n == "upgrade" else has(side, n)):
+		if not (side.level >= Catalog.LEVELS[n].level if Catalog.LEVELS.has(n) else has(side, n)):
 			list.append(n)
 	return list
 
@@ -1013,7 +1073,7 @@ func start(side: Side, kind: String) -> bool:
 		return false
 	if not missing(side, kind).is_empty():
 		return false
-	if Catalog.SLABS.has(kind) and (not Catalog.paves(side.house) or (kind == "upgrade" and side.upgraded)):
+	if Catalog.SLABS.has(kind) and not Catalog.paves(side.house) or Catalog.LEVELS.has(kind) and side.level >= Catalog.LEVELS[kind].level:
 		return false
 	var line: Array = side.lines[side.line_of(kind)]
 	if Catalog.by_yard(kind):
@@ -1076,16 +1136,26 @@ func _produce(side: Side, dt: float) -> void:
 		job.progress += step
 		if job.progress >= 0.9999:
 			job.ready = true
-			if job.kind == "upgrade":
-				side.upgraded = true
+			if Catalog.LEVELS.has(job.kind):
+				side.level = def.level
 				line.pop_front()
-				notice.emit(side, "Construction Yard upgraded", "say:upgraded")
+				notice.emit(side, "Construction Yard is now level %d" % side.level, "say:upgraded")
+				upgraded.emit(side)
 			elif from == "yard":
 				notice.emit(side, "%s ready to place" % def.name, "creditup" if Catalog.SLABS.has(job.kind) else "say:built")
 
 
 func _deliver(side: Side, makers: Array, line: Array) -> void:
 	var kind: String = line[0].kind
+	if side.line_of(kind) == "airfield":
+		line.pop_front()
+		makers.sort_custom(func(a, b): return a.pads.count(null) > b.pads.count(null))
+		var field: Building = makers[0]
+		var a := add_aircraft(kind, side, field.middle(), field, field.pads.find(null))
+		if field.rally.x >= 0:
+			order_move([a] as Array[Unit], field.rally)
+		notice.emit(side, "%s ready" % a.def.name, "say:unit_ready")
+		return
 	for b: Building in makers:
 		if b.door.x < 0:
 			continue
@@ -1299,6 +1369,8 @@ func _in_reach(from: Vector2, what: RefCounted, reach: float) -> bool:
 
 ## Can this weapon do anything to it? Gas works on vehicles only, a charge on buildings only.
 static func can_hit(def: Dictionary, what: RefCounted) -> bool:
+	if def.shot == "gas" and what is Aircraft or what is Unit and what.carried:
+		return false
 	if def.shot == "gas":
 		return what is Unit and what.def.armor != "foot" and what.kind != "harvester" and what.immune <= 0.0
 	return def.shot != "" and _effect(def.shot, what) > 0.0
@@ -1328,11 +1400,18 @@ func _nearest_enemy(side: Side, from: Vector2, reach: float, with_buildings := t
 	var best: RefCounted = null
 	var best_d := reach
 	for u in units:
-		if u.side != side:
+		if u.side != side and not u.carried:
 			var d := u.pos.distance_to(from) + (0.0 if u.armed() else 1.5)
 			if d < best_d and seen(u, side) and (def.is_empty() or can_hit(def, u)):
 				best = u
 				best_d = d
+	if not air.is_empty() and not def.is_empty():      # aircraft count within range only: nobody runs after them on foot
+		for a in air:
+			if a.side != side and can_hit(def, a) and a.pos.distance_to(from) <= def.reach:
+				var d := a.pos.distance_to(from) + (0.0 if a.armed() else 1.5) + (0.0 if _effect(def.shot, a) >= 0.5 else 2.5)
+				if d < best_d:
+					best = a
+					best_d = d
 	if best == null and with_buildings and def.get("shot", "") != "gas":
 		for b in buildings:
 			if b.side != side:
@@ -1348,6 +1427,8 @@ func _fight(u: Unit, dt: float) -> void:
 	u.fired += dt
 	if not u.armed():
 		return
+	if u.target is Aircraft and u.order != Unit.Order.ATTACK and not _in_reach(u.pos, u.target, u.def.reach):
+		u.target = null
 	if u.target and (not u.target.alive or (u.target is Unit and (u.target.side == u.side or not seen(u.target, u.side) or not can_hit(u.def, u.target)))):
 		u.target = null
 		if u.order == Unit.Order.ATTACK:
@@ -1487,8 +1568,14 @@ func _shoot(side: Side, from: Vector2, what: RefCounted, def: Dictionary, height
 	elif def.shot == "gas":
 		shot.seconds = def.traits.convert_seconds
 		shot.rest = def.traits.immune_seconds
+	shot.top = _top_of(what)
 	shots.append(shot)
 	fired.emit(a, shot)
+
+
+## How far above its place on the ground a shot hits something, in pixels.
+static func _top_of(what: RefCounted) -> float:
+	return what.height() + 10.0 if what is Aircraft else 14.0
 
 
 func _fly(dt: float) -> void:
@@ -1503,6 +1590,7 @@ func _fly(dt: float) -> void:
 			continue
 		if s.target.alive and s.kind in HOMING:
 			s.to = s.target.middle()
+			s.top = _top_of(s.target)
 		if s.age >= s.flight:
 			shots.remove_at(i)
 			landed.emit(s)
@@ -1522,7 +1610,7 @@ func _wave(s: Dictionary) -> void:
 	for u: Unit in units.duplicate():
 		var off: Vector2 = u.pos - s.from
 		var along := off.dot(dir)
-		if u.alive and not s.hit.has(u) and along > maxf(0.0, front - 1.2) and along <= front and absf(off.cross(dir)) <= s.wide:
+		if u.alive and not u.carried and not s.hit.has(u) and along > maxf(0.0, front - 1.2) and along <= front and absf(off.cross(dir)) <= s.wide:
 			s.hit[u] = true
 			hurt(u, s.damage * _effect("sonic", u) * (s.share if u.side == s.side else 1.0), s.side)
 	for b: Building in buildings.duplicate():
@@ -1600,7 +1688,7 @@ func _beat(u: Unit, dt: float) -> void:
 
 
 static func _effect(shot: String, what: RefCounted) -> float:
-	return Catalog.effect(shot, "building" if what is Building else what.def.armor)
+	return Catalog.effect(shot, "building" if what is Building else what.armor())
 
 
 func hurt(what: RefCounted, amount: float, by: Side) -> void:
@@ -1608,7 +1696,7 @@ func hurt(what: RefCounted, amount: float, by: Side) -> void:
 	if what.side != by:
 		under_attack.emit(what.side, what.middle())
 	if what.hp > 0.0 or not what.alive:
-		if what is Unit and what.order == Unit.Order.IDLE and what.armed() and what.def.weapon != "charge" and what.target == null:
+		if what is Unit and not what is Aircraft and what.order == Unit.Order.IDLE and what.armed() and what.def.weapon != "charge" and what.target == null:
 			var foe := _nearest_enemy(what.side, what.pos, 10.0, true, what.def)
 			if foe:
 				what.order = Unit.Order.HUNT
@@ -1623,7 +1711,7 @@ func hurt(what: RefCounted, amount: float, by: Side) -> void:
 		_take_away(what)
 		if what.def.traits.has("blast_damage"):
 			for o: Unit in units.duplicate():
-				if o.alive and o.pos.distance_to(what.pos) < what.def.traits.blast_radius:
+				if o.alive and not o.carried and o.pos.distance_to(what.pos) < what.def.traits.blast_radius:
 					hurt(o, what.def.traits.blast_damage, by)
 	else:
 		remove_building(what)
@@ -1637,6 +1725,9 @@ func _check_end() -> void:
 		if s.beaten or buildings.any(func(b): return b.side == s):
 			continue
 		s.beaten = true
+		for a: Aircraft in air.filter(func(a): return a.side == s):
+			a.load = null if a.load and a.load.owner == s else a.load
+			_take_away(a)
 		for u in units.filter(func(u): return u.owner == s):
 			_take_away(u)
 		for u in units.filter(func(u): return u.side == s):       # was only on loan
@@ -1682,11 +1773,18 @@ func step(dt: float) -> void:
 		if u.planted > 0.0:
 			_beat(u, dt)
 			continue
-		if u.order == Unit.Order.HARVEST:
+		if u.carried:
+			if u.order == Unit.Order.HARVEST and u.job in ["seek", "return", "wait"]:
+				_harvest(u, dt)
+			continue
+		if u.order == Unit.Order.HARVEST and not u.held:
 			_harvest(u, dt)
 		_fight(u, dt)
 		_step(u, dt)
 		_follow(u, dt)
+	for a: Aircraft in air.duplicate():
+		if a.alive:
+			a.step(dt)
 	_fly(dt)
 	for w in worms:
 		w.step(dt)

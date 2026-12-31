@@ -10,7 +10,7 @@ var map: Dictionary
 func _initialize() -> void:
 	map = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/twin_plateaus.json"))
 	var only := OS.get_cmdline_user_args()
-	for name in ["names", "concrete", "unpaved", "crossing", "placement", "economy", "crowded", "production", "battle", "worms", "units", "large"]:
+	for name in ["names", "concrete", "unpaved", "crossing", "placement", "economy", "crowded", "production", "battle", "worms", "units", "levels", "air", "carryall", "large"]:
 		if only.is_empty() or name in only:
 			var t := Time.get_ticks_msec()
 			var problem: String = call("test_" + name)
@@ -64,7 +64,7 @@ static func _image(path: String) -> Image:
 static func _pixels_touch(u: Unit, b: Building) -> bool:
 	var art := Art.unit(u.owner.house, u.kind)
 	var ba := Art.building(b.side.house, b.kind)
-	var wall := _image("res://art/buildings/%s_%s.png" % [b.side.house, b.kind])
+	var wall := _image("res://art/buildings/%s.png" % Art.key(b.side.house, b.kind))
 	var corner := Iso.to_screen(Vector2(b.cell)) + Vector2(ba.origin[0], ba.origin[1])
 	for part in ["body", "turret"]:
 		if not art.sheets.has(part):
@@ -527,6 +527,190 @@ func test_units() -> String:
 	if th.alive or not th.swallowed:
 		return "the worm did not take the thumper"
 	return "pass"
+
+
+## The yard's levels open what they should, for every house, and nothing else is built meanwhile.
+func test_levels() -> String:
+	for house: String in Catalog.HOUSES:
+		var w := world(1, 20000.0, [house, "k" if house != "k" else "i"])
+		var side := w.sides[0]
+		var special: String = {"i": "sonic_tank", "k": "devastator", "v": "deviator", "t": "thumper"}[house]
+		var siege: String = {"i": "launcher", "k": "launcher", "v": "saboteur", "t": "sand_crawler"}[house]
+		if w.start(side, "level2"):
+			return house + ": level 2 without a radar"
+		for kind: String in ["power", "refinery", "power", "barracks", "radar"]:
+			var brain := Opponent.new()
+			brain.setup(w, side, "normal")
+			w.add_building(kind, side, brain._find_place(kind))
+		if w.start(side, "airfield") or not w.missing(side, siege).has("level2") or w.start(side, "level3"):
+			return house + ": something is open too early"
+		side.speed = 1.0
+		if not w.start(side, "level2") or w.start(side, "power"):
+			return house + ": the upgrade does not keep the yard busy"
+		var money := side.credits
+		for i in int(21.0 / DT):
+			w._count_power(side)
+			w._produce(side, DT)
+		if side.level != 2 or absf(money - side.credits - 500.0) > 1.0 or not side.lines.yard.is_empty():
+			return "%s: level %d after 21 s, paid %d" % [house, side.level, money - side.credits]
+		if w.missing(side, siege).has("level2") or not w.missing(side, special).has("level3") or not w.missing(side, "level3").has("works"):
+			return house + ": level 2 opens the wrong things"
+		if w.start(side, "level2"):
+			return house + ": level 2 twice"
+		side.level = 3
+		if w.missing(side, special).any(func(n): return n.begins_with("level")):
+			return house + ": the special unit stays closed"
+	return "pass"
+
+
+func field(w: World, side: int, at: Vector2i) -> Building:
+	for i in 3:
+		w.sides[side].level = 2
+	return w.add_building("airfield", w.sides[side], at)
+
+
+func fly(w: World, kind: String, side: int, b: Building) -> Aircraft:
+	return w.add_aircraft(kind, w.sides[side], b.middle(), b, b.pads.find(null))
+
+
+## Attack, flight home, reloading, a full airfield, and everything that shoots back.
+func test_air() -> String:
+	var w := bare(["i", "k"])
+	var b := field(w, 0, Vector2i(10, 24))
+	w.add_building("power", w.sides[0], Vector2i(5, 24))
+	var a := fly(w, "ornithopter", 0, b)
+	var tank := put(w, "tank", 1, Vector2i(34, 26))
+	w.order_attack([a] as Array[Unit], tank)
+	var top := 0.0
+	var home_again := 0.0
+	for i in int(40.0 / DT):
+		w.step(DT)
+		top = maxf(top, a.alt)
+		if a.ammo == 0 and a.state == Aircraft.State.PAD and home_again == 0.0:
+			home_again = w.time
+	if absf(tank.max_hp() - tank.hp - 4 * 45 * 1.25) > 1.0 or tank.def.hp != tank.max_hp():
+		return "four rockets did %.0f damage to a tank" % (tank.max_hp() - tank.hp)
+	if top < 1.0 or home_again == 0.0 or a.ammo != 4 or a.state != Aircraft.State.PAD:
+		return "after the attack: height %.1f, home after %.1f s, %d rockets" % [top, home_again, a.ammo]
+	print("     attack and flight home over 21 tiles: %.1f s" % home_again)
+	if World.can_hit(tank.def, tank) == false or not World.can_hit(tank.def, a):
+		return "a tank cannot hit an aircraft on the ground"
+	# five aircraft, four pads
+	var more: Array[Unit] = [a]
+	for i in 3:
+		more.append(fly(w, "ornithopter", 0, b))
+	var last := w.add_aircraft("ornithopter", w.sides[0], b.middle() + Vector2(4, 0))
+	last.ammo = 0
+	run(w, 12.0)
+	if last.home != null or last.ammo > 0 or b.pads.has(null):
+		return "the fifth aircraft found a pad"
+	w.order_move(more, Vector2i(24, 34))
+	run(w, 14.0)
+	for x in more + [last]:
+		for y in more + [last]:
+			if x != y and x.alt > 0.5 and y.alt > 0.5 and x.pos.distance_to(y.pos) < 1.2:
+				return "aircraft fly into each other"
+	if last.ammo == 0:
+		return "the fifth aircraft does not use the free pad"
+	if World.can_hit(tank.def, more[0]):
+		return "a tank shoots at aircraft"
+	# the airfield falls: nobody can reload any more
+	w.order_stop(more)
+	w.remove_building(b)
+	run(w, 4.0)
+	if last.state == Aircraft.State.PAD or last.alt < 0.9:
+		return "an aircraft stands on a pad that is gone"
+	# seven rocket troopers against one ornithopter, seven riflemen, and a rocket post
+	for case: Array in [["rocketeer", 7, true], ["rifleman", 7, false]]:
+		var v := bare(["i", "k"])
+		var q := field(v, 0, Vector2i(5, 24))
+		var f := fly(v, "ornithopter", 0, q)
+		for i in case[1]:
+			put(v, case[0], 1, Vector2i(26 + i % 4 * 2, 25 + i / 4 * 2))
+		var prey := put(v, "tank", 1, Vector2i(33, 26))
+		v.order_attack([f] as Array[Unit], prey)
+		run(v, 14.0)
+		if f.alive == case[2]:
+			return "%d %s: the ornithopter %s" % [case[1], case[0], "gets away" if f.alive else "is shot down"]
+		print("     %d x %s: %s" % [case[1], case[0], "%.0f of 150 health left" % f.hp if f.alive else "shot down"])
+	return "pass"
+
+
+## A carryall shortens long trips, saves harvesters from worms and drops them unharmed.
+func test_carryall() -> String:
+	var got := []
+	for with in [false, true]:
+		var w := World.new()
+		w.setup(Game.load_map("long_erg"), ["i", "k"], 3000.0, 3)
+		var side := w.sides[0]
+		var brain := Opponent.new()
+		brain.setup(w, side, "normal")
+		side.speed = 1.0
+		for kind: String in ["power", "refinery", "power", "power"]:
+			w.add_building(kind, side, brain._find_place(kind))
+		var near: Vector2 = w.buildings.filter(func(b): return b.kind == "refinery")[0].middle()
+		for c: Vector2i in w.ember.keys():
+			if near.distance_to(Vector2(c)) < 22.0:
+				w.ember.erase(c)
+		var h := w.add_unit("harvester", side, w.free_cell("harvester", w.buildings[0].door))
+		var trips := 0
+		if with:
+			var b := field(w, 0, brain._find_place("airfield"))
+			fly(w, "carryall", 0, b)
+		var was := false
+		for i in int(300.0 / DT):
+			w.step(DT)
+			trips += int(h.carried and not was)
+			was = h.carried
+			if i % 10 == 0 and not h.carried:
+				for o in w.units:
+					if o != h and Rect2(Art.unit_box(h.kind).position + Iso.to_screen(h.shown), Art.unit_box(h.kind).size).intersects(Rect2(Art.unit_box(o.kind).position + Iso.to_screen(o.shown), Art.unit_box(o.kind).size)):
+						return "the harvester was set down on %s" % o.def.name
+		got.append(side.stats.mined)
+		if with and trips < 4:
+			return "only %d trips" % trips
+		print("     %s a carryall: %d credits in 5 minutes, %d flights" % ["with" if with else "without", side.stats.mined, trips])
+	if got[1] < got[0] * 1.1:
+		return "a carryall brings no gain"
+	# shot down with its load
+	var v := bare(["i", "k"])
+	var q := field(v, 0, Vector2i(5, 24))
+	var c := fly(v, "carryall", 0, q)
+	var u := put(v, "harvester", 0, Vector2i(24, 26))
+	c._take_off()
+	c.load = u
+	u.lift = c
+	c.trip = {why = "go", job = "go", goal = Vector2i(40, 26), waited = 0.0, spot = Vector2i(-1, -1)}
+	u.carried = true
+	u.order = Unit.Order.MOVE
+	u.goal = Vector2i(40, 26)
+	run(v, 2.0)
+	v.hurt(c, 999.0, v.sides[1])
+	run(v, 0.2)
+	if c.alive or not u.alive or u.carried or absf(u.hp / u.max_hp() - 0.6) > 0.02:
+		return "the harvester did not survive the fall damaged"
+	# a worm hunts it
+	var saved := 0
+	for n in 4:
+		var x := World.new()
+		x.worms_on = true
+		x.setup(Game.load_map("long_erg"), ["i", "k"], 3000.0, n)
+		var place := x.worm_sand[x.rng.randi() % x.worm_sand.size()]
+		var brain := Opponent.new()
+		brain.setup(x, x.sides[0], "normal")
+		x.add_building("refinery", x.sides[0], brain._find_place("refinery"))
+		var s := x.add_unit("harvester", x.sides[0], x.free_cell("harvester", place))
+		var y := x.add_aircraft("carryall", x.sides[0], s.pos + Vector2(8, 0))
+		y.guard = true
+		var worm := x.worms[0]
+		worm.pos = s.pos + Vector2(9, 0)
+		worm.state = Worm.State.HUNT
+		worm.prey = s
+		worm.clock = 40.0
+		run(x, 25.0)
+		saved += int(s.alive)
+	print("     saved from the worm: %d of 4" % saved)
+	return "pass" if saved >= 3 else "only %d of 4 harvesters saved from a worm" % saved
 
 
 func bare(houses: Array) -> World:

@@ -54,7 +54,7 @@ func step(dt: float) -> void:
 		State.STRIKE:
 			var before := clock
 			clock += dt
-			if prey and prey.alive and clock < BITE:
+			if prey and prey.alive and not prey.carried and clock < BITE:
 				pos = pos.move_toward(prey.pos, 1.5 * dt)
 			if before < BITE and clock >= BITE:
 				_bite()
@@ -64,7 +64,7 @@ func step(dt: float) -> void:
 
 ## How far away the worm hears a unit, in tiles. 0 for everything that is not on sand.
 func hears(u: Unit) -> float:
-	if not world.on_sand(u.cell):
+	if u.carried or not world.on_sand(u.cell):
 		return 0.0
 	if u.planted > 0.0:
 		return u.def.traits.hears_from
@@ -128,7 +128,7 @@ func _choose_near_bait() -> void:
 	prey = bait
 	var best := pos.distance_to(bait.pos)
 	for u in world.units:
-		if u != bait and u.pos.distance_to(bait.pos) < 5.0 and world.on_sand(u.cell) and u.pos.distance_to(pos) < best and _can_reach(u):
+		if u != bait and not u.carried and u.pos.distance_to(bait.pos) < 5.0 and world.on_sand(u.cell) and u.pos.distance_to(pos) < best and _can_reach(u):
 			best = u.pos.distance_to(pos)
 			prey = u
 	if prey != bait and world.time > _warned.get(prey.id, 0.0):
@@ -172,9 +172,9 @@ func _hunt(dt: float) -> void:
 	clock -= dt
 	if bait and not bait.alive:
 		bait = null
-	if bait and (not prey.alive or not world.on_sand(prey.cell)):
+	if bait and (not prey.alive or prey.carried or not world.on_sand(prey.cell)):
 		prey = bait
-	if not prey.alive or not world.on_sand(prey.cell) or clock <= 0.0:
+	if not prey.alive or prey.carried or not world.on_sand(prey.cell) or clock <= 0.0:
 		prey = null
 		state = State.ROAM
 		clock = 45.0
@@ -202,7 +202,7 @@ func _hunt(dt: float) -> void:
 
 func _bite() -> void:
 	for u: Unit in world.units.duplicate():
-		if u.pos.distance_to(pos) < REACH and world.on_sand(u.cell):
+		if not u.carried and u.pos.distance_to(pos) < REACH and world.on_sand(u.cell):
 			eaten += 1
 			world.swallow(u)
 

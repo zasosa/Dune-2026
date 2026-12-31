@@ -2,7 +2,7 @@ class_name Opponent
 extends RefCounted
 ## The computer player. It follows the same rules, prices and placement limits as the human.
 
-const PLAN := ["power", "refinery", "barracks", "power", "works", "refinery", "radar", "power", "rocket_post", "rocket_post", "power", "barracks", "rocket_post", "rocket_post"]
+const PLAN := ["power", "refinery", "barracks", "power", "works", "refinery", "radar", "power", "rocket_post", "level2", "rocket_post", "power", "barracks", "level3", "rocket_post", "rocket_post"]
 ## What each house orders, drawn at random; a kind named twice comes twice as often.
 const VEHICLES := {
 	"i": ["tank", "tank", "tank", "buggy", "launcher", "sonic_tank"],
@@ -15,6 +15,13 @@ const SOLDIERS := {
 	"k": ["rifleman", "rifleman", "rocketeer"],
 	"v": ["rifleman", "rifleman", "rocketeer", "rifleman", "rocketeer", "saboteur"],
 	"t": ["rifleman", "rifleman", "fedaykin", "rifleman", "fedaykin", "thumper"],
+}
+## What shoots at aircraft, ordered more often once an enemy flies.
+const AGAINST_AIR := {
+	"i": ["rocketeer"],
+	"k": ["rocketeer"],
+	"v": ["rocketeer"],
+	"t": ["fedaykin", "rocket_buggy"],
 }
 const LEVELS := {
 	"easy": {title = "Easy", speed = 0.6, income = 0.8, wary = false, first = 420.0, gap = 200.0, wave = 4, grow = 1},
@@ -80,6 +87,8 @@ func step(dt: float) -> void:
 
 
 func _count(kind: String) -> int:
+	if Catalog.LEVELS.has(kind):
+		return int(side.level >= Catalog.LEVELS[kind].level)
 	return world.buildings.filter(func(b): return b.side == side and b.kind == kind).size()
 
 
@@ -127,6 +136,14 @@ func _build() -> void:
 			if world.missing(side, kind).is_empty():
 				_begin(kind)
 			return
+	if _count("rocket_post") < mini(4 + _air_threat(), 8) and skip.get("rocket_post", 0.0) < world.time and world.missing(side, "rocket_post").is_empty():
+		_begin("rocket_post" if side.made - side.used >= 25 else "power")
+
+
+## Two for each enemy airfield and one for each armed aircraft.
+func _air_threat() -> int:
+	var fields := world.buildings.filter(func(b): return b.side != side and b.kind == "airfield").size()
+	return 0 if fields == 0 and world.air.is_empty() else fields * 2 + world.air.filter(func(a): return a.side != side and a.armed()).size()
 
 
 ## No room for this kind: the plan goes on without it, and each further try waits longer.
@@ -139,7 +156,7 @@ func _give_up(kind: String) -> void:
 
 ## Houses that pave choose the place first, lay concrete there and only then start the building.
 func _begin(kind: String) -> void:
-	if not Catalog.paves(side.house):
+	if not Catalog.paves(side.house) or Catalog.LEVELS.has(kind):
 		world.start(side, kind)
 		return
 	if site.get("kind", "") != kind:
@@ -252,6 +269,10 @@ func _train() -> void:
 
 func _pick(from: Dictionary) -> String:
 	var list: Array = from[side.house]
+	if _air_threat() > 0 and world.rng.randf() < 0.4:
+		for kind: String in AGAINST_AIR[side.house]:
+			if kind in list:
+				return kind
 	return list[world.rng.randi() % list.size()]
 
 

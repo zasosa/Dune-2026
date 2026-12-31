@@ -74,13 +74,14 @@ func _ready() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	v.add_child(row)
-	for t in [["buildings", "Buildings", Catalog.BUILD_MENU], ["units", "Units", game.world.unit_menu(game.me)]]:
-		var b := Look.button(t[1], func(): open_tab(t[0]); game.sound.play("menuclick"), 22)
+	for t in [["buildings", "Buildings", Catalog.BUILD_MENU + ["level2"]], ["units", "Units", game.world.unit_menu(game.me).filter(func(k): return not Catalog.flies(k, game.me.house))], ["air", "Air", game.world.unit_menu(game.me).filter(func(k): return Catalog.flies(k, game.me.house))]]:
+		var b := Look.button(t[1], func(): open_tab(t[0]); game.sound.play("menuclick"), 21)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.size_flags_stretch_ratio = {"buildings": 1.5, "units": 1.0, "air": 0.8}[t[0]]
 		row.add_child(b)
 		tabs[t[0]] = b
 		var g := GridContainer.new()
-		g.columns = 2
+		g.columns = 3 if t[0] == "buildings" else 2
 		g.add_theme_constant_override("h_separation", 6)
 		g.add_theme_constant_override("v_separation", 6)
 		for kind: String in t[2]:
@@ -215,7 +216,7 @@ func _describe() -> void:
 		if d.has("power") and d.power != 0:
 			extra = " Makes %d power." % d.power if d.power > 0 and not d.text.contains("power") else (" Uses %d power." % -d.power if d.power < 0 else "")
 		var need := game.world.missing(game.me, over_kind)
-		info_text.text = d.text + extra if need.is_empty() else "Needs %s first." % " and ".join(need.map(func(k): return Catalog.title(k)))
+		info_text.text = Catalog.text(over_kind, game.me.house) + extra if need.is_empty() else "Needs %s first." % " and ".join(need.map(func(k): return Catalog.title(k)))
 		return
 	var one: RefCounted = game.selected[0] if game.selected.size() == 1 else (game.chosen if game.selected.is_empty() else null)
 	if one:
@@ -223,12 +224,23 @@ func _describe() -> void:
 		info_text.text = "Health %d of %d" % [ceili(one.hp), one.max_hp()]
 		if one is Unit and one.kind == "harvester" and one.side == game.me:
 			info_text.text += "\nLoad %d%%. %s" % [int(one.cargo), {"seek": "Looking for spice", "go": "On its way to the spice", "fill": "Harvesting", "return": "Going back", "wait": "Waiting for a free refinery", "dock": "Going to the refinery", "unload": "Unloading", "flee": "Waiting for the worm to leave"}[one.job] if one.order == Unit.Order.HARVEST else "Right click spice to harvest"]
+			if one.carried:
+				info_text.text = info_text.text.get_slice("\n", 0) + "\nLoad %d%%. Under a carryall" % int(one.cargo)
 		elif one is Unit and one.def.traits.has("calls_worm") and one.side == game.me:
 			info_text.text += "\nBeating for %d more seconds" % ceili(one.planted) if one.planted > 0.0 else "\nClick it again or press D to plant it in open sand."
 		elif one is Unit and one.gassed > 0.0:
 			info_text.text += "\nUnder gas for %d more seconds" % ceili(one.gassed)
 		elif one is Unit and one.side == game.me and one.def.traits.has("hidden_beyond"):
 			info_text.text += "\nHidden" if one.hides() and one.seen_by.is_empty() else "\nSeen by the enemy"
+		elif one is Aircraft and one.side == game.me:
+			if one.max_ammo() > 0:
+				info_text.text += "\nRockets %d of %d. %s" % [one.ammo, one.max_ammo(), "On its pad" if one.state == Aircraft.State.PAD else "Flying home to reload" if one.home else "No free landing pad" if one.ammo == 0 else "Right click the Airfield to land"]
+			else:
+				info_text.text += "\n" + ("Carrying a harvester" if one.carrying() else "Flying to a harvester" if one.load else "Waits for a harvester with a long way to go")
+		elif one is Building and one.kind == "yard":
+			info_text.text += "\nLevel %d" % one.side.level
+		elif one is Building and one.side == game.me and one.kind == "airfield":
+			info_text.text += "\n%d of 4 pads free. Right click the ground to set where new aircraft gather." % one.pads.count(null)
 		elif one is Building and one.side == game.me and one.kind in ["barracks", "works"]:
 			info_text.text += "\nRight click the ground to set where new units gather."
 	elif game.selected.size() > 1:

@@ -7,6 +7,7 @@ var building: Building
 var game: Game
 var art: Dictionary
 var texture: Texture2D
+var name_ := ""                        ## of its pictures; a yard changes them with its level
 var turn: Array[float] = []            ## frame of each moving part, with fractions
 var speed: Array[float] = []           ## its speed, 0 to 1 and more in a strong wind
 var glow := 0.0
@@ -20,8 +21,9 @@ var _puff := 0.0                       ## how thick the smoke is
 func setup(b: Building, g: Game = null) -> void:
 	building = b
 	game = g
-	art = Art.building(b.side.house, b.kind)
-	texture = Art.texture("buildings/%s_%s" % [b.side.house, b.kind])
+	name_ = Art.of(b)
+	art = Art.all().buildings[name_]
+	texture = Art.texture("buildings/" + name_)
 	for p: Dictionary in art.get("anim", []):
 		turn.append(randf() * p.frames)
 		speed.append(0.0)
@@ -147,12 +149,12 @@ func _unfold() -> void:
 
 
 func _sheet_path() -> String:
-	return "res://art/unfold/%s_%s.png" % [building.side.house, building.kind]
+	return "res://art/unfold/%s.png" % name_
 
 
 func _draw_lamps() -> void:
 	if art.get("glow", false):
-		var t := Art.texture("anim/%s_%s_glow" % [building.side.house, building.kind])
+		var t := Art.texture("anim/%s_glow" % name_)
 		_lamps.draw_texture_rect(t, Rect2(corner(), t.get_size() * art.scale), false)
 	var parts: Array = art.get("anim", [])
 	for i in parts.size():
@@ -162,7 +164,7 @@ func _draw_lamps() -> void:
 
 static func ghost(on: CanvasItem, house: String, kind: String, cell: Vector2i, tint: Color) -> void:
 	var a := Art.building(house, kind)
-	var t := Art.texture("buildings/%s_%s" % [house, kind])
+	var t := Art.texture("buildings/" + Art.key(house, kind))
 	var at := Iso.to_screen(Vector2(cell)) + Vector2(a.origin[0], a.origin[1])
 	for p: Dictionary in a.get("anim", []):
 		if p.under:

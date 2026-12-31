@@ -92,11 +92,15 @@ func _draw() -> void:
 		p.append(p[0])
 		draw_polyline(p, Color(Catalog.HOUSES[b.side.house].color.darkened(0.55), 0.8), 0.8, true)
 	for u in game.world.units:
-		if not game.world.seen(u, game.me):
+		if u.carried or not game.world.seen(u, game.me):
 			continue
 		var p := to_map(Iso.to_screen(u.shown))
 		draw_circle(p, 2.3, Color(0.05, 0.03, 0.03, 0.8), true, -1.0, true)
 		draw_circle(p, 1.5, Catalog.HOUSES[u.side.house].color.lightened(0.35), true, -1.0, true)
+	for a in game.world.air:                    # a small triangle for everything that flies
+		var p := to_map(Iso.to_screen(a.shown))
+		draw_colored_polygon(PackedVector2Array([p + Vector2(0, -4), p + Vector2(3.4, 2.6), p + Vector2(-3.4, 2.6)]), Color(0.05, 0.03, 0.03, 0.8))
+		draw_colored_polygon(PackedVector2Array([p + Vector2(0, -2.8), p + Vector2(2.3, 1.8), p + Vector2(-2.3, 1.8)]), Catalog.HOUSES[a.side.house].color.lightened(0.45))
 	for w in game.world.worms:
 		if w.visible():
 			var p := to_map(Iso.to_screen(w.pos))

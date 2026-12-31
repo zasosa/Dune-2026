@@ -6,14 +6,14 @@ var index := 0
 var house := "t"
 var human := false
 var beaten := false
-var upgraded := false                 ## the yard can lay 3x3 concrete
+var level := 1                        ## of the Construction Yard, 1 to 3. It is kept whatever is destroyed.
 var credits := 0.0
 var made := 0
 var used := 0
 var speed := 1.0                      ## production speed, set by the difficulty for the computer
 var income := 1.0
 ## Lines of work. Each entry: {kind, paid, progress, ready}
-var lines := {"yard": [], "barracks": [], "works": []}
+var lines := {"yard": [], "barracks": [], "works": [], "airfield": []}
 var stats := {built = 0, lost = 0, killed = 0, mined = 0}
 
 

@@ -4,6 +4,7 @@ extends Node2D
 const BEAT := 1.25                    ## seconds between two blows of a thumper, as in the rules
 
 var unit: Unit
+var game: Game
 var player: Side                      ## who looks at the screen
 var art: Dictionary
 var look := {}                        ## sheet name -> texture, size, offset, columns
@@ -56,6 +57,9 @@ func _show(dt: float) -> void:
 
 
 func _process(dt: float) -> void:
+	if unit.carried:                      # drawn by the carryall
+		visible = false
+		return
 	_show(dt)
 	position = Iso.to_screen(unit.at())
 	var soft := 1.0 - exp(-dt / 0.07)
@@ -142,7 +146,7 @@ func muzzle() -> Vector2:
 
 ## Drawn by the common shadow layer, so shadows never add up.
 func draw_shadow(on: CanvasItem) -> void:
-	if modulate.a < 0.4:
+	if modulate.a < 0.4 or unit.carried:
 		return
 	on.draw_set_transform(position)
 	if _device(on, "thumper_planted_shadow"):
@@ -153,6 +157,20 @@ func draw_shadow(on: CanvasItem) -> void:
 	_part(on, "body_shadow", frame_of(hull, steps))
 	if look.has("turret_shadow"):
 		_part(on, "turret_shadow", frame_of(gun, steps), _gun_place())
+
+
+## The empty shell of a vehicle, hanging under a carryall.
+func part_body(on: CanvasItem, at: Vector2) -> void:
+	_part(on, "body", frame_of(hull, steps), at / art.scale)
+	if look.has("scoop"):
+		var f := frame_of(hull, steps)
+		_part(on, "scoop", f * int(art.scoop.phases) + int(art.scoop.rest), Vector2(art.scoop.at[f][0], art.scoop.at[f][1]) + at / art.scale)
+	if look.has("run"):
+		_part(on, "run", frame_of(hull, steps) * int(art.phases), at / art.scale)
+
+
+func part_shadow(on: CanvasItem, at: Vector2) -> void:
+	_part(on, "body_shadow", frame_of(hull, steps), at / art.scale)
 
 
 ## Where a soldier puts down what they carry.

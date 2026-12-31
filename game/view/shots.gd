@@ -27,7 +27,7 @@ func _process(dt: float) -> void:
 static func _place(s: Dictionary) -> Vector2:
 	var t := clampf(s.age / s.flight, 0.0, 1.0)
 	var p := Iso.to_screen(s.from.lerp(s.to, t))
-	var up: float = lerpf(s.height, 14.0, t)
+	var up: float = lerpf(s.height, s.top, t)
 	if s.kind == "siege":
 		up += sin(t * PI) * minf(110.0, s.flight * 90.0)
 	elif s.kind in ["rocket", "gas"]:

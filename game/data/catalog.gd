@@ -22,20 +22,25 @@ const BUILDINGS := {
 	"works": {name = "Vehicle Works", text = "Builds vehicles and harvesters.", cost = 600, time = 16.0, hp = 1800, power = -20, foot = Vector2i(3, 3), needs = ["refinery"], exit_rows = 1},
 	"radar": {name = "Radar Post", text = "Shows the battle map while there is enough power.", cost = 400, time = 13.0, hp = 1100, power = -30, foot = Vector2i(2, 2), needs = ["refinery"]},
 	"rocket_post": {name = "Rocket Post", text = "Fires rockets at enemies in range. Needs power.", cost = 250, time = 10.0, hp = 600, power = -25, foot = Vector2i(1, 1), needs = ["radar"], damage = 34, reload = 2.6, reach = 7.5, shot = "rocket"},
+	"airfield": {name = "Airfield", text = "Builds aircraft. On its four pads they reload and are repaired.", cost = 500, time = 14.0, hp = 1500, power = -35, foot = Vector2i(3, 3), needs = ["works", "level2"]},
 }
 
 ## Concrete. A building that is not fully on it starts damaged. Anyone but the desert house can lay it.
 const SLABS := {
 	"slab1": {name = "Concrete 1x1", short = "1x1", text = "Fills a gap or carries a Rocket Post.", cost = 5, time = 1.2, foot = Vector2i(1, 1), needs = ["yard"]},
 	"slab2": {name = "Concrete 2x2", short = "2x2", text = "Buildings on full concrete start with full health. Without it they start with 80%.", cost = 20, time = 2.2, foot = Vector2i(2, 2), needs = ["yard"]},
-	"slab3": {name = "Concrete 3x3", short = "3x3", text = "Paves nine tiles at once.", cost = 50, time = 3.4, foot = Vector2i(3, 3), needs = ["yard", "upgrade"]},
-	"upgrade": {name = "Yard Upgrade", short = "Upgrade", text = "Teaches the Construction Yard to lay 3x3 concrete.", cost = 400, time = 12.0, foot = Vector2i.ZERO, needs = ["yard"]},
+	"slab3": {name = "Concrete 3x3", short = "3x3", text = "Paves nine tiles at once.", cost = 50, time = 3.4, foot = Vector2i(3, 3), needs = ["yard", "level2"]},
+}
+## Levels of the Construction Yard, after the plan the owner approved on 2026-12-31. The yard builds nothing else meanwhile.
+const LEVELS := {
+	"level2": {name = "Yard Level 2", short = "Level 2", text = "Opens the Airfield and siege units%s.", cost = 500, time = 20.0, level = 2, needs = ["yard", "radar"]},
+	"level3": {name = "Yard Level 3", short = "Level 3", text = "Opens the special unit of your house.", cost = 1000, time = 45.0, level = 3, needs = ["yard", "level2", "works"]},
 }
 const NO_CONCRETE := ["t"]                   ## the Fremen build straight on rock at full health
 const YARD_HP := {"t": 3200}
 
-const BUILD_MENU := ["power", "refinery", "barracks", "works", "radar", "rocket_post"]
-const SLAB_MENU := ["slab1", "slab2", "slab3", "upgrade"]
+const BUILD_MENU := ["power", "refinery", "barracks", "works", "radar", "rocket_post", "airfield"]
+const SLAB_MENU := ["slab1", "slab2", "slab3"]
 
 const BARE_HEALTH := 0.8               ## share of health a building starts with on ground without concrete
 
@@ -74,12 +79,21 @@ static func effect(weapon: String, armor: String) -> float:
 
 ## Units need the house, everything else is the same for all.
 static func info(kind: String, house := "") -> Dictionary:
-	return BUILDINGS[kind] if BUILDINGS.has(kind) else (SLABS[kind] if SLABS.has(kind) else units(house)[kind])
+	return BUILDINGS[kind] if BUILDINGS.has(kind) else SLABS[kind] if SLABS.has(kind) else LEVELS[kind] if LEVELS.has(kind) else units(house)[kind]
 
 
-## Work of the Construction Yard: buildings, concrete and its upgrade.
+## Work of the Construction Yard: buildings, concrete and its levels.
 static func by_yard(kind: String) -> bool:
-	return BUILDINGS.has(kind) or SLABS.has(kind)
+	return BUILDINGS.has(kind) or SLABS.has(kind) or LEVELS.has(kind)
+
+
+static func flies(kind: String, house: String) -> bool:
+	return units(house).has(kind) and units(house)[kind].from == "airfield"
+
+
+static func text(kind: String, house: String) -> String:
+	var t: String = info(kind, house).text
+	return t % (" and 3x3 concrete" if paves(house) else "") if kind == "level2" else t
 
 
 static func paves(house: String) -> bool:

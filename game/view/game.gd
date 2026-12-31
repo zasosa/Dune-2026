@@ -160,6 +160,7 @@ func _ready() -> void:
 	world.thumped.connect(func(u: Unit):
 		sound.play("thump", _far(u.pos))
 		low.add_child(Fx.make("thump", Iso.to_screen(u.pos) + unit_views[u].set_down())))
+	world.upgraded.connect(_on_upgraded)
 	world.worm_strikes.connect(func(w: Worm): sound.play("wormroar", _far(w.pos)))
 	wind.setup(world, camera)
 	add_child(wind)
@@ -218,7 +219,7 @@ func _set_up_demo() -> void:
 			world._pave(me, World.core_of(kind, at))
 		world.add_building(kind, me, at).age = 60.0
 	for kind: String in Catalog.units(me.house):
-		if kind in ["harvester", "thumper", "saboteur"]:
+		if kind in ["harvester", "thumper", "saboteur"] or Catalog.flies(kind, me.house):
 			continue
 		var cell := world.free_cell(kind, world.buildings[0].door + Vector2i(1, 4))
 		if cell.x >= 0:
@@ -266,8 +267,9 @@ func _far(p: Vector2) -> float:
 
 
 func _on_unit(u: Unit) -> void:
-	var v := UnitView.new()
+	var v: UnitView = AirView.new() if u is Aircraft else UnitView.new()
 	v.player = me
+	v.game = self
 	v.setup(u)
 	unit_views[u] = v
 	actors.add_child(v)
@@ -298,9 +300,45 @@ func _on_turned(u: Unit) -> void:
 		hud.say("%s is yours again" % u.def.name, 3.0)
 
 
+## The yard gets its new picture behind a cloud of dust.
+func _on_upgraded(side: Side) -> void:
+	for b in world.buildings:
+		if b.side == side and b.kind == "yard":
+			var old: BuildingView = building_views[b]
+			var v := BuildingView.new()
+			v.setup(b, self)
+			building_views[b] = v
+			actors.add_child(v)
+			var harm := Damage.new()
+			harm.setup(b)
+			high.add_child(harm)
+			v.tree_exiting.connect(harm.queue_free)
+			old.queue_free()
+			for i in 5:
+				var d := Fx.make("dust", b.bounds.position + Vector2(randf_range(0.15, 0.85), randf_range(0.45, 0.95)) * b.bounds.size, 1.6, randf_range(11.0, 14.0))
+				d.modulate.a = 0.85
+				high.add_child(d)
+			sound.play("buildingslam", _far(b.middle()))
+	if side != me:
+		hud.say("%s has a Construction Yard of level %d" % [Catalog.HOUSES[side.house].name, side.level], 5.0)
+
+
 func _on_unit_gone(u: Unit) -> void:
 	var v: UnitView = unit_views[u]
 	unit_views.erase(u)
+	if u is Aircraft:
+		var at: Vector2 = v.middle_on_screen()
+		high.add_child(Fx.make("booml", at + Vector2(0, 10), 1.45, randf_range(18.0, 22.0)))
+		for i in 4:                              # pieces fall to the ground
+			var down := Iso.to_screen(u.shown) + Vector2(randf_range(-60, 60), randf_range(-26, 26))
+			get_tree().create_timer(0.25 + 0.12 * i, false).timeout.connect(func():
+				high.add_child(Fx.make("booms", down, randf_range(0.8, 1.3))))
+		scars.burn(u.pos)
+		sound.play("boomlarge", _far(u.pos))
+		if u.side == me:
+			sound.report("unit_lost", 10.0)
+		v.queue_free()
+		return
 	if u.def.traits.has("calls_worm") and u.planted <= 0.0 and u.hp > 0.0 and not u.swallowed:       # it has run down
 		v.sink()
 		return
@@ -409,7 +447,7 @@ func _on_fired(from: Vector2, s: Dictionary) -> void:
 
 
 func _on_landed(s: Dictionary) -> void:
-	var at := Iso.to_screen(s.to) - Vector2(0, 14)
+	var at := Iso.to_screen(s.to) - Vector2(0, s.top)
 	if s.kind == "sonic":
 		return
 	if s.kind == "gas":
@@ -428,7 +466,7 @@ func _on_landed(s: Dictionary) -> void:
 		high.add_child(Fx.make("booms", at + Vector2(0, 8), {"shell": 1.1, "siege": 1.8, "plasma": 1.7}.get(s.kind, 1.35)))
 		low.add_child(Fx.light(at, 190.0, 0.25))
 		sound.play("boomsmall", _far(s.to))
-		if randf() < 0.3:
+		if randf() < 0.3 and not s.target is Aircraft:
 			scars.hit(s.to)
 
 
@@ -463,8 +501,16 @@ func placing_cell() -> Vector2i:
 func _under(p: Vector2) -> RefCounted:
 	var best: RefCounted = null
 	var best_d := INF
+	for a in world.air:
+		var b := Art.unit_box(a.kind)
+		var r := Rect2(b.position + unit_views[a].middle_on_screen(), b.size)
+		if r.has_point(p) and r.get_center().distance_to(p) < best_d:
+			best = a
+			best_d = r.get_center().distance_to(p)
+	if best:
+		return best
 	for u in world.units:
-		if not world.seen(u, me):
+		if u.carried or not world.seen(u, me):
 			continue
 		var b := Art.unit_box(u.kind)
 		var r := Rect2(b.position + Iso.to_screen(u.shown), b.size)
@@ -597,7 +643,8 @@ func _finish_drag(add: bool) -> void:
 	if r.size.length() * camera.zoom.x < 8.0:
 		_click(add)
 		return
-	var found := world.units.filter(func(u): return u.side == me and r.intersects(Rect2(Iso.to_screen(u.pos) - Vector2(12, 22), Vector2(24, 26))))
+	var found: Array = world.air.filter(func(a): return a.side == me and r.has_point(unit_views[a].middle_on_screen()))
+	found.append_array(world.units.filter(func(u): return u.side == me and not u.carried and r.intersects(Rect2(Iso.to_screen(u.pos) - Vector2(12, 22), Vector2(24, 26)))))
 	var fighters := found.filter(func(u): return u.armed())
 	if not fighters.is_empty():
 		found = fighters
@@ -618,7 +665,7 @@ func _click(add: bool) -> void:
 			_plant([what])
 		elif twice:
 			var a := camera.area()
-			select(world.units.filter(func(u): return u.side == me and u.kind == what.kind and a.has_point(Iso.to_screen(u.pos))))
+			select((world.air if what is Aircraft else world.units).filter(func(u): return u.side == me and u.kind == what.kind and a.has_point(Iso.to_screen(u.pos))))
 		elif add:
 			var list := selected.duplicate()
 			if list.has(what):
@@ -633,7 +680,7 @@ func _click(add: bool) -> void:
 		chosen = what
 		sound.play("menuclick")
 		if what.side == me:
-			hud.open_tab("units" if what.kind in ["barracks", "works"] else "buildings")
+			hud.open_tab("units" if what.kind in ["barracks", "works"] else "air" if what.kind == "airfield" else "buildings")
 	elif not add:
 		selected.clear()
 		chosen = null
@@ -650,7 +697,7 @@ func _right_click() -> void:
 func order_at(p: Vector2) -> void:
 	var tile := Vector2i(Iso.to_grid(p).floor())
 	if selected.is_empty():
-		if chosen and chosen.side == me and chosen.kind in ["barracks", "works"]:
+		if chosen and chosen.side == me and chosen.kind in ["barracks", "works", "airfield"]:
 			chosen.rally = tile
 			marks.pulse(Iso.center_on_screen(tile), Color(0.6, 1, 0.6))
 		return
@@ -663,6 +710,9 @@ func order_at(p: Vector2) -> void:
 		var others := selected.filter(func(u): return not u.armed())
 		if not others.is_empty() and army().is_empty():
 			world.order_move(others, tile)
+	elif what is Building and what.kind == "airfield" and what.side == me and selected.any(func(u): return u is Aircraft):
+		world.order_land(selected, what)
+		marks.pulse(Iso.to_screen(what.middle()), Color(0.6, 1, 0.6))
 	elif what is Building and what.kind == "refinery" and what.side == me and selected.any(func(u): return u.cargo > 0):
 		world.order_unload(selected, what)
 	elif world.ember.has(tile) and selected.any(func(u): return u.kind == "harvester"):
@@ -712,6 +762,8 @@ func _pointer() -> String:
 		return "attack" if army().any(func(u): return World.can_hit(u.def, hovered)) else "arrow"
 	if hovered is Building and hovered.kind == "refinery" and selected.any(func(u): return u.cargo > 0):
 		return "gather"
+	if hovered is Building and hovered.kind == "airfield" and selected.any(func(u): return u is Aircraft):
+		return "move"
 	if hovered:
 		return "arrow"
 	if world.ember.has(mouse_tile()) and selected.any(func(u): return u.kind == "harvester"):
@@ -756,7 +808,7 @@ func _wait_for_site(dt: float) -> void:
 func pick(kind: String) -> void:
 	var line: Array = me.lines[me.line_of(kind)]
 	if Catalog.by_yard(kind) and not line.is_empty():
-		if line[0].kind == kind and line[0].ready and kind != "upgrade":
+		if line[0].kind == kind and line[0].ready:
 			placing = kind
 			tool = ""
 			sound.play("menuclick")

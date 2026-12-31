@@ -278,6 +278,92 @@
      9
     ]
    ]
+  },
+  "yard2": {
+   "frame": [
+    1024,
+    816
+   ],
+   "anchor": [
+    432.0,
+    612.0
+   ],
+   "footprint": [
+    3,
+    3
+   ],
+   "stands_on": [
+    3,
+    3
+   ],
+   "exit_rows": 0,
+   "opaque": [
+    6,
+    69,
+    843,
+    812
+   ],
+   "anim": [
+    {
+     "sheet": "yard_crane.png",
+     "frame": [
+      245,
+      215
+     ],
+     "columns": 8,
+     "frames": 56,
+     "fps": 10,
+     "at": [
+      547,
+      144
+     ],
+     "loop": "cycle",
+     "when": "working"
+    }
+   ]
+  },
+  "yard3": {
+   "frame": [
+    1024,
+    816
+   ],
+   "anchor": [
+    432.0,
+    612.0
+   ],
+   "footprint": [
+    3,
+    3
+   ],
+   "stands_on": [
+    3,
+    3
+   ],
+   "exit_rows": 0,
+   "opaque": [
+    6,
+    14,
+    843,
+    812
+   ],
+   "anim": [
+    {
+     "sheet": "yard_crane.png",
+     "frame": [
+      245,
+      215
+     ],
+     "columns": 8,
+     "frames": 56,
+     "fps": 10,
+     "at": [
+      547,
+      144
+     ],
+     "loop": "cycle",
+     "when": "working"
+    }
+   ]
   }
  },
  "solid": "_solid.png is the outline of the building alone, without the sand at its foot: use it for overlap and placing"

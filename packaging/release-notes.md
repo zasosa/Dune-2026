@@ -1,16 +1,14 @@
-New in 0.10.1:
+New in 0.11.0:
 
-- **Fixed:** Harkonnen, Atreides and Ordos could soon find no place for the radar and other buildings without laying concrete first. Now every building may stand on bare rock up to five tiles from your base. Without concrete it starts with 80% health, as before.
+- **Construction Yard levels.** Level 2 (500 credits, needs the Radar Post) opens the Airfield, siege units and 3x3 concrete. Level 3 (1,000 credits, needs the Vehicle Works) opens the special unit of your house. The yard builds nothing else meanwhile, looks different on each level, and keeps its level.
+- **Airfield** (500 credits) with four landing pads, where aircraft reload and are repaired.
+- **Carryall** for every house (500 credits). It works on its own: it flies harvesters to the spice and back and lifts them away from worms.
+- **Ornithopter** for the Atreides (600 credits). Four rockets, then it flies home to reload.
+- **Shooting aircraft down:** rockets hit them with full strength, bullets with a quarter, all other weapons not at all. On its pad an aircraft can be hit by everything.
+- The computer players upgrade their yard and build more rocket defences when you fly.
+- Larger pictures in the build menu.
 
-New in 0.10.0:
-
-- **Every house has its own army.** Seven units each, with names, prices and strengths of their own.
-- **Fremen** drive no tanks. They have the Fedaykin, whom nobody sees until he is close or fires, the Rocket Buggy, the Sand Crawler with its mortar, and the Thumper. Click a selected Thumper again, or press D, and it calls a worm. It swallows whatever is near, friend or foe.
-- **Harkonnen** have a tougher, slower tank and the Devastator, which blows up when destroyed.
-- **Atreides** have the Sonic Tank. Its wave hits everything in a line, also your own units at half strength.
-- **Ordos** are the fastest. Their Saboteur blows up buildings, and the gas of the Deviator turns enemy vehicles to their side for up to 12 seconds.
-- **Armour counts:** bullets for soldiers, shells and rockets for vehicles, siege weapons for buildings.
-- The computer players use all of it.
+The other aircraft follow in the next versions.
 
 This is a free fan project and has no connection to the owners of Dune.
 

@@ -1,4 +1,5 @@
 class_name Iso
+const SKY := 104.0                    ## how high aircraft fly, in pixels
 ## Grid x runs down-right on the screen and grid y down-left; a tile is 128 x 64.
 
 

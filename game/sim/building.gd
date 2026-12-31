@@ -17,6 +17,7 @@ var door := Vector2i(-1, -1)         ## tile in front of the door where units ap
 var rally := Vector2i(-1, -1)
 var visitor: Unit                    ## harvester that owns the door right now
 var line: Array[Unit] = []           ## harvesters waiting for the door
+var pads: Array = []                 ## aircraft on, or on their way to, each landing pad; null where free
 var strips: Array[Rect2] = []        ## outline on the screen
 var bounds := Rect2()
 var blocked := {}                    ## unit kind -> tiles this building closes
@@ -33,6 +34,11 @@ func rect() -> Rect2i:
 ## Tiles nobody can drive on. New pictures leave the row in front of a gate free.
 func solid() -> Rect2i:
 	return Art.solid(side.house, kind, cell)
+
+
+## The spot on a landing pad where an aircraft stands, in tiles.
+func pad_at(i: int) -> Vector2:
+	return middle() + Iso.to_grid(Art.pads(side.house)[i])
 
 
 func middle() -> Vector2:
