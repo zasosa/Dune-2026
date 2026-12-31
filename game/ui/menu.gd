@@ -4,15 +4,16 @@ extends Control
 
 signal chosen(house: String, opponents: int, level: String, map_name: String, worms: bool)
 
-const MAP := "twin_plateaus"               ## shown behind the menu, and the first choice
+const FIRST := "twin_plateaus"
+const MAP := "six_citadels"                ## shown behind the menu
 const MAPS := ["twin_plateaus", "crimson_rift", "governors_valley", "six_citadels", "long_erg", "burial_ring", "throne_basin"]
 var sound: Sound
-var stage := Node2D.new()
-var camera := Camera2D.new()
+var stage: Game
+var home := Vector2.ZERO
 var layer := CanvasLayer.new()
 var page := Control.new()
 var level := "normal"
-var map_name := MAP
+var map_name := FIRST
 var opponents := 1
 var time := 0.0
 
@@ -27,7 +28,9 @@ func _ready() -> void:
 	g.gradient = Gradient.new()
 	g.gradient.set_color(0, Color(0.06, 0.035, 0.03, 0.94))
 	g.gradient.set_color(1, Color(0.06, 0.035, 0.03, 0.05))
-	g.fill_to = Vector2(0.85, 0)
+	g.width = 1024
+	g.height = 4
+	g.fill_to = Vector2(0.72, 0)
 	shade.texture = g
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	shade.stretch_mode = TextureRect.STRETCH_SCALE
@@ -39,41 +42,27 @@ func _ready() -> void:
 	_front()
 
 
+## A battle plays by itself behind the menu.
 func _scene() -> void:
+	var houses := Catalog.HOUSES.keys()
+	houses.shuffle()
+	stage = Game.new()
+	stage.demo = true
+	stage.sound = Hush.new()
+	stage.add_child(stage.sound)
+	stage.configure(houses[0], houses.slice(1, 4), "normal", MAP, false)
 	add_child(stage)
-	var ground := Ground.new()
-	var map := Game.load_map(MAP)
-	ground.setup(map)
-	stage.add_child(ground)
-	var things := Node2D.new()
-	things.y_sort_enabled = true
-	stage.add_child(things)
-	var w := World.new()
-	var side := Side.new()
-	side.house = "t"
-	w.map = map
-	w.size = int(map.size)
-	w.terrain = PackedStringArray(map.terrain)
-	for k: String in Catalog.UNITS:
-		w.navs[k] = Nav.new()
-		w.navs[k].setup(k, w.size, w.terrain)
-	for p in [["yard", 11, 38], ["refinery", 16, 35], ["works", 17, 42], ["power", 11, 32], ["barracks", 13, 44], ["power", 21, 38]]:
-		if w.why_not(p[0], side, Vector2i(p[1], p[2]), false) == "":
-			var b := w.add_building(p[0], side, Vector2i(p[1], p[2]))
-			b.age = 9.0
-			var v := BuildingView.new()
-			v.setup(b)
-			things.add_child(v)
-	camera.position = Iso.to_screen(Vector2(14, 39))
-	stage.add_child(camera)
-	camera.make_current()
-	ground.show_area(Rect2(camera.position - Vector2(1500, 900), Vector2(3000, 1800)), true)
+	home = stage.camera.position
 
 
 func _process(dt: float) -> void:
 	time += dt
-	camera.position = Iso.to_screen(Vector2(14, 39)) + Vector2(-330 + sin(time * 0.05) * 130.0, cos(time * 0.04) * 40.0)
-	camera.zoom = Vector2.ONE * 1.12
+	stage.camera.goal_zoom = 0.95
+	stage.camera.position = home + Vector2(-430 + sin(time * 0.05) * 170.0, -190 + cos(time * 0.037) * 90.0)
+	if time > 420.0:                          # a fresh battle before one side is wiped out
+		time = 0.0
+		stage.queue_free()
+		_scene()
 
 
 func _clear() -> VBoxContainer:
@@ -98,8 +87,25 @@ func _press(next: Callable) -> Callable:
 
 func _front() -> void:
 	var v := _clear()
-	v.add_child(Look.label("SUNRIFT", 120, Look.CREAM, true))
-	v.add_child(Look.label("Four houses, one desert, and worms under the sand", 28, Look.GOLD))
+	var name_ := Look.label("SUNRIFT", 132, Look.CREAM, true)
+	var wide := FontVariation.new()
+	wide.base_font = load("res://fonts/BarlowCondensed-Bold.ttf")
+	wide.spacing_glyph = 10
+	name_.add_theme_font_override("font", wide)
+	name_.add_theme_color_override("font_shadow_color", Color(0.05, 0.02, 0.01, 0.8))
+	name_.add_theme_constant_override("shadow_offset_x", 0)
+	name_.add_theme_constant_override("shadow_offset_y", 5)
+	name_.add_theme_constant_override("shadow_outline_size", 14)
+	v.add_child(name_)
+	var line := ColorRect.new()                # a thin sunlit line under the name
+	line.color = Look.GOLD
+	line.custom_minimum_size = Vector2(458, 3)
+	line.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	v.add_child(line)
+	var sub := Look.label("Four houses, one desert, and worms under the sand", 28, Look.GOLD)
+	sub.add_theme_color_override("font_shadow_color", Color(0.05, 0.02, 0.01, 0.75))
+	sub.add_theme_constant_override("shadow_outline_size", 10)
+	v.add_child(sub)
 	var gap := Control.new()
 	gap.custom_minimum_size.y = 24
 	v.add_child(gap)
@@ -107,6 +113,11 @@ func _front() -> void:
 		var q := Look.button(b[0], _press(b[1]), 30, 340)
 		q.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		q.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		for state in ["normal", "hover", "pressed"]:
+			var b2: StyleBoxFlat = Look.theme().get_stylebox(state, "Button").duplicate()
+			b2.content_margin_left = 20
+			b2.border_width_left = 4
+			q.add_theme_stylebox_override(state, b2)
 		v.add_child(q)
 
 
@@ -193,11 +204,10 @@ func _maps() -> void:
 		box.offset_left = 12; box.offset_right = -12; box.offset_top = 10; box.offset_bottom = -8
 		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(box)
-		var pic := TextureRect.new()
-		pic.texture = load("res://art/ground/%s/minimap.png" % id)
-		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		pic.custom_minimum_size = Vector2(300, 150)
+		var pic := Control.new()
+		var t: Texture2D = load("res://art/ground/%s/minimap.png" % id)
+		pic.draw.connect(func(): RadarMap.diamond(pic, t, Rect2(Vector2.ZERO, pic.size)))
+		pic.custom_minimum_size = Vector2(300, 152)
 		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		box.add_child(pic)
 		box.add_child(Look.label(m.title, 28, Look.CREAM, true))

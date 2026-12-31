@@ -25,7 +25,7 @@ const BUILDINGS := {
 ## Concrete. A building that is not fully on it starts damaged. Anyone but the desert house can lay it.
 const SLABS := {
 	"slab1": {name = "Concrete 1x1", short = "1x1", text = "Fills a gap or carries a Rocket Post.", cost = 5, time = 1.2, foot = Vector2i(1, 1), needs = ["yard"]},
-	"slab2": {name = "Concrete 2x2", short = "2x2", text = "Buildings on full concrete start with full health. Without it they start with half.", cost = 20, time = 2.2, foot = Vector2i(2, 2), needs = ["yard"]},
+	"slab2": {name = "Concrete 2x2", short = "2x2", text = "Buildings on full concrete start with full health. Without it they start with 80%.", cost = 20, time = 2.2, foot = Vector2i(2, 2), needs = ["yard"]},
 	"slab3": {name = "Concrete 3x3", short = "3x3", text = "Paves nine tiles at once.", cost = 50, time = 3.4, foot = Vector2i(3, 3), needs = ["yard", "upgrade"]},
 	"upgrade": {name = "Yard Upgrade", short = "Upgrade", text = "Teaches the Construction Yard to lay 3x3 concrete.", cost = 400, time = 12.0, foot = Vector2i.ZERO, needs = ["yard"]},
 }
@@ -46,6 +46,7 @@ const SLAB_MENU := ["slab1", "slab2", "slab3", "upgrade"]
 const UNIT_MENU := ["rifleman", "rocketeer", "buggy", "tank", "launcher", "harvester"]
 
 ## How much of the damage arrives: soldiers, vehicles, buildings.
+const BARE_HEALTH := 0.8               ## share of health a building starts with on ground without concrete
 const EFFECT := {"bullet": [1.0, 0.5, 0.25], "shell": [0.45, 1.0, 0.9], "rocket": [0.5, 1.1, 1.0]}
 
 const FULL_LOAD := 100.0

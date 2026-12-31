@@ -13,6 +13,7 @@ var level := "normal"
 var houses := ["t", "k"]
 var map_name := "twin_plateaus"
 var worms := true
+var demo := false                      ## plays by itself behind the main menu
 var wind := Wind.new()
 var worm_views: Array[WormView] = []
 
@@ -127,6 +128,8 @@ func _ready() -> void:
 		rival.setup(world, s, level)
 		rivals.append(rival)
 	add_child(hud)
+	if demo:
+		_set_up_demo()
 	var field := EmberField.new()
 	field.setup(world, camera)
 	add_child(field)
@@ -160,7 +163,7 @@ func _ready() -> void:
 		s.offset = -Vector2(d.foot[0], d.foot[1]) * 2.0
 		actors.add_child(s)
 	camera.map_size = world.size
-	camera.side_space = Hud.WIDTH
+	camera.side_space = 0.0 if demo else Hud.WIDTH
 	add_child(camera)
 	camera.make_current()
 	for b in world.buildings:
@@ -168,6 +171,32 @@ func _ready() -> void:
 			camera.look_at_tile(b.middle() + Vector2(1, 0))
 	ground.show_area(camera.area(), true)
 	hud.say("Destroy every %s building" % (Catalog.HOUSES[houses[1]].name if houses.size() == 2 else "enemy"), 9.0)
+
+
+## A finished base with a small army, and a computer player for every house.
+func _set_up_demo() -> void:
+	hud.visible = false
+	hud.process_mode = Node.PROCESS_MODE_DISABLED
+	set_process_unhandled_input(false)
+	marks.visible = false
+	camera.edges = false
+	me.human = false
+	me.credits = 6000.0
+	var brain := Opponent.new()
+	brain.setup(world, me, level)
+	brain.next_wave = 9999.0
+	rivals.append(brain)
+	for kind: String in ["power", "refinery", "power", "barracks", "works", "radar", "rocket_post", "power"]:
+		var at := brain._find_place(kind)
+		if at.x < 0:
+			continue
+		if Catalog.paves(me.house):
+			world._pave(me, World.core_of(kind, at))
+		world.add_building(kind, me, at).age = 60.0
+	for kind: String in ["tank", "tank", "launcher", "buggy", "rifleman", "rifleman", "rocketeer"]:
+		var cell := world.free_cell(kind, world.buildings[0].door + Vector2i(1, 4))
+		if cell.x >= 0:
+			world.add_unit(kind, me, cell)
 
 
 func _physics_process(dt: float) -> void:
@@ -190,7 +219,9 @@ func _process(dt: float) -> void:
 		chosen = null
 	if placing != "" and (me.lines["yard"].is_empty() or not me.lines["yard"][0].ready):
 		placing = ""
-	hovered = _under(get_global_mouse_position()) if not hud.covers(get_viewport().get_mouse_position()) else null
+	hovered = null if demo else _under(get_global_mouse_position()) if not hud.covers(get_viewport().get_mouse_position()) else null
+	if not demo:
+		Pointer.show(_pointer())
 	_smoke -= dt
 	if _smoke <= 0.0:
 		_smoke = 0.35
@@ -261,6 +292,7 @@ func _on_unit_gone(u: Unit) -> void:
 		sound.play("infdie", _far(u.pos))
 	else:
 		high.add_child(Fx.make("booml", at - Vector2(0, 26), 0.8))
+		low.add_child(Fx.light(at, 420.0, 0.5))
 		scars.burn(u.pos)
 		sound.play("boomlarge", _far(u.pos))
 	v.queue_free()
@@ -276,7 +308,8 @@ func _on_building(b: Building) -> void:
 			var edge := Vector2(b.cell) + Vector2(randf() * b.def.foot.x, b.def.foot.y)
 			if i % 2:
 				edge = Vector2(b.cell) + Vector2(b.def.foot.x, randf() * b.def.foot.y)
-			high.add_child(Fx.make("dust", Iso.to_screen(edge), 1.1, 11.0))
+			for k in 3:
+				dust.puff(Iso.to_screen(edge) + Vector2(randf_range(-14, 14), randf_range(-8, 6)), Vector2(randf_range(-34, 34), randf_range(-22, 4)), randf_range(46, 90), randf_range(1.2, 2.0))
 		if b.side == me:
 			sound.play("buildingslam")
 
@@ -291,6 +324,7 @@ func _on_building_gone(b: Building, sold: bool) -> void:
 		var at := b.bounds.position + Vector2(randf_range(0.15, 0.85), randf_range(0.3, 0.9)) * b.bounds.size
 		var f := Fx.make("booml", at, randf_range(0.7, 1.2), randf_range(13.0, 19.0))
 		high.add_child(f)
+	low.add_child(Fx.light(Iso.to_screen(b.middle()), 900.0, 0.8))
 	scars.wreck(b)
 	sound.play("boomlarge", _far(b.middle()))
 	if b.side == me:
@@ -318,6 +352,7 @@ func _on_landed(s: Dictionary) -> void:
 		high.add_child(Fx.make("puff", at + Vector2(randf_range(-8, 8), randf_range(-6, 6)), 0.5, 20.0))
 	else:
 		high.add_child(Fx.make("booms", at, 0.75 if s.kind == "shell" else 0.95, 20.0))
+		low.add_child(Fx.light(at, 190.0, 0.25))
 		sound.play("boomsmall", _far(s.to))
 		if randf() < 0.3:
 			scars.hit(s.to)
@@ -332,6 +367,8 @@ func _on_attacked(side: Side, where: Vector2) -> void:
 
 
 func _on_finished(winner: Side) -> void:
+	if demo:
+		return
 	placing = ""
 	tool = ""
 	get_tree().create_timer(1.5).timeout.connect(func(): hud.show_end(winner == me); sound.report("won" if winner == me else "lost"))
@@ -573,6 +610,24 @@ func _use_tool() -> void:
 			if what is Building and what.side == me:
 				what.repairing = not what.repairing
 				sound.play("menuclick")
+
+
+func _pointer() -> String:
+	if world.over or hud.covers(get_viewport().get_mouse_position()):
+		return "arrow"
+	if tool != "":
+		return tool
+	if placing != "" or selected.is_empty():
+		return "arrow"
+	if hovered and hovered.side != me:
+		return "arrow" if army().is_empty() else "attack"
+	if hovered is Building and hovered.kind == "refinery" and selected.any(func(u): return u.cargo > 0):
+		return "gather"
+	if hovered:
+		return "arrow"
+	if world.ember.has(mouse_tile()) and selected.any(func(u): return u.kind == "harvester"):
+		return "gather"
+	return "move"
 
 
 func _try_place() -> void:

@@ -263,7 +263,7 @@ func test_concrete() -> String:
 		for i in n:
 			w.concrete[c + Vector2i(i % 2, int(i / 2.0))] = k
 		var b := w.add_building("power", k, c)
-		if b.hp != roundf(800 * (0.5 + 0.125 * n)) or k.made != roundi(100 * b.hp / 800.0):
+		if b.hp != roundf(800 * (0.8 + 0.05 * n)) or k.made != roundi(100 * b.hp / 800.0):
 			return "plant on %d tiles has %d health and makes %d" % [n, b.hp, k.made]
 		w.remove_building(b)
 		if w.concrete.size() != n:
@@ -410,7 +410,7 @@ func test_large() -> String:
 	var one := OS.get_environment("MAP")
 	var found := ""
 	for id: String in Menu.MAPS:
-		if id == Menu.MAP or (one != "" and id != one):
+		if id == Menu.FIRST or (one != "" and id != one):
 			continue
 		var m := Game.load_map(id)
 		var n: int = m.start.size()

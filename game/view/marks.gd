@@ -82,7 +82,7 @@ func _draw_site() -> void:
 		BuildingView.ghost(self, game.me.house, game.placing, cell, Color(1.0, 0.86, 0.5, 0.75) if amber else (Color(0.8, 1.0, 0.8, 0.75) if ok else Color(1.0, 0.45, 0.4, 0.6)))
 	_foot(Rect2i(cell, foot), Color(1, 0.76, 0.25) if amber else (Color(0.6, 1, 0.55) if ok else Color(1, 0.35, 0.3)), 2.5)
 	if amber:
-		_text(Iso.to_screen(Vector2(cell) + Vector2(foot)) + Vector2(0, 26), "Starts with %d%% health, not fully on concrete" % roundi(50 + 50 * part), Color(1, 0.85, 0.5))
+		_text(Iso.to_screen(Vector2(cell) + Vector2(foot)) + Vector2(0, 26), "Starts with %d%% health, not fully on concrete" % roundi(100.0 * World.starting_health(100.0, part) / 100.0), Color(1, 0.85, 0.5))
 	if not ok:
 		_text(Iso.to_screen(Vector2(cell) + Vector2(foot)) + Vector2(0, 26), _why, Color(1, 0.75, 0.65))
 
@@ -103,8 +103,12 @@ func _bar(at: Vector2, w: float, part: float, color := Color.TRANSPARENT) -> voi
 	part = clampf(part, 0.0, 1.0)
 	if color == Color.TRANSPARENT:
 		color = Color(0.45, 0.9, 0.35) if part > 0.6 else (Color(0.98, 0.78, 0.2) if part > 0.3 else Color(0.95, 0.28, 0.2))
-	draw_rect(Rect2(at - Vector2(1, 1), Vector2(w + 2, 6)), Color(0.08, 0.05, 0.04, 0.85))
-	draw_rect(Rect2(at, Vector2(w * part, 4)), color)
+	draw_rect(Rect2(at - Vector2(1.5, 1.5), Vector2(w + 3, 7)), Color(0.07, 0.045, 0.04, 0.82))
+	draw_rect(Rect2(at, Vector2(w, 4)), Color(0.24, 0.17, 0.14, 0.9))
+	draw_rect(Rect2(at, Vector2(w * part, 4)), color.darkened(0.12))
+	draw_rect(Rect2(at, Vector2(w * part, 1.6)), color.lightened(0.35))
+	for x in range(1, int(w / 10.0)):        # one notch for every ten points of width
+		draw_rect(Rect2(at + Vector2(x * 10.0, 0), Vector2(1, 4)), Color(0.07, 0.045, 0.04, 0.55))
 
 
 func _text(at: Vector2, text: String, color: Color) -> void:

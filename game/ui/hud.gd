@@ -99,10 +99,16 @@ func _ready() -> void:
 	feed.position = Vector2(20, 14)
 	feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(feed)
-	clock.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	clock.position = Vector2(20, -40)
-	clock.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	root.add_child(clock)
+	var plate := PanelContainer.new()
+	plate.add_theme_stylebox_override("panel", Look.box(Color(0.07, 0.045, 0.04, 0.62), Color(1, 0.85, 0.6, 0.12), 1, 5, 8))
+	plate.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	plate.offset_left = 14
+	plate.offset_bottom = -12
+	plate.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	clock.add_theme_color_override("font_color", Look.CREAM)
+	plate.add_child(clock)
+	root.add_child(plate)
 	open_tab("buildings")
 	_shown = game.me.credits
 
@@ -195,12 +201,19 @@ func _describe() -> void:
 
 func say(text: String, seconds := 3.5, bad := false) -> void:
 	for c in feed.get_children():
-		if c is Label and c.text == text:
+		if c.get_meta("text", "") == text:
 			feed.remove_child(c)
 			c.queue_free()
-	var l := Look.label(text, 26, Look.BAD if bad else Look.CREAM)
-	l.add_theme_constant_override("outline_size", 9)
-	l.add_theme_color_override("font_outline_color", Color(0.08, 0.04, 0.03, 0.85))
+	var l := PanelContainer.new()
+	var plate := Look.box(Color(0.07, 0.045, 0.04, 0.66), Look.BAD if bad else Look.GOLD, 0, 4, 6)
+	plate.border_width_left = 4
+	plate.content_margin_left = 14
+	plate.content_margin_right = 16
+	l.add_theme_stylebox_override("panel", plate)
+	l.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.set_meta("text", text)
+	l.add_child(Look.label(text, 25, Look.BAD if bad else Look.CREAM))
 	feed.add_child(l)
 	while feed.get_child_count() > 6:
 		var old := feed.get_child(0)

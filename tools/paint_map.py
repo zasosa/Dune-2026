@@ -86,7 +86,7 @@ def paint(job):
         im = Image.fromarray(np.concatenate(half).clip(0, 255).astype(np.uint8))
         for y, x, n in growth(x0, y0, CHUNK, CHUNK): p = Image.open(f'{G.HERE}/{n}.png'); s = .48 if n[0] == 'p' else .5; p = p.resize((int(p.width * s), int(p.height * s)), Image.LANCZOS); im.paste(p, (int(round(x - x0 - p.width / 2)), int(round(y - y0 - p.height * .7))), p)
         c = np.asarray(im).astype(np.float32); dark = lambda c, t, k: c + (np.array(t, np.float32) - c) * np.clip(k, 0, 1)[..., None]
-        c = c + (c * .30 + np.array([16, 9, 8]) - c) * np.clip(far / .9, 0, 1)[..., None]; c = dark(c, (20, 12, 11), (far - .5) / 6); c = dark(c, (60, 28, 20), (np.abs(far) < .02) * .8); im = Image.fromarray(c.clip(0, 255).astype(np.uint8))
+        c = c + (c * .30 + np.array([16, 9, 8]) - c) * np.clip(far / .9, 0, 1)[..., None]; c = dark(c, (20, 12, 11), (far - .5) / 6); im = Image.fromarray(c.clip(0, 255).astype(np.uint8))
     im.save(f'{OUT}/g{cx}_{cy}.webp', quality=QUALITY, method=5); return cx, cy, im.resize((128, 128), Image.BOX)
 
 

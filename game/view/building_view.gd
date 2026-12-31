@@ -2,7 +2,9 @@ class_name BuildingView
 extends Node2D
 ## A building with its moving parts, lamps and smoke. When power is short, what needs it slows down and stops.
 
-const RISE := 1.3
+const RISE := 1.7                      ## seconds in which a new building unfolds
+const FLOORS := 5
+const PANELS := 6
 var building: Building
 var game: Game
 var art: Dictionary
@@ -62,7 +64,7 @@ func _pace(when: String) -> float:
 
 
 func _process(dt: float) -> void:
-	if building.age < RISE + 0.2:
+	if building.age < RISE + 0.4:
 		queue_redraw()
 	var parts: Array = art.get("anim", [])
 	for i in parts.size():
@@ -106,26 +108,102 @@ static func _frame(p: Dictionary, at: float) -> int:
 	return mini(int(at if at < p.frames else p.frames * 2.0 - at), int(p.frames) - 1)      # the pictures slow down at the ends
 
 
-static func _part(on: CanvasItem, p: Dictionary, n: int, at: Vector2, zoom: float, hidden: float, tint := Color.WHITE) -> void:
+static func _part(on: CanvasItem, p: Dictionary, n: int, at: Vector2, zoom: float, tint := Color.WHITE) -> void:
 	var size := Vector2(p.size[0], p.size[1])
-	var cut := clampf(hidden - p.at[1], 0.0, size.y)       # still below the edge of a rising building
-	if cut >= size.y:
-		return
 	var from := Vector2(n % int(p.cols), n / int(p.cols)) * size
-	on.draw_texture_rect_region(Art.texture("anim/" + p.sheet), Rect2(at + Vector2(p.at[0], p.at[1] + cut) * zoom, (size - Vector2(0, cut)) * zoom), Rect2(from + Vector2(0, cut), size - Vector2(0, cut)), tint)
+	on.draw_texture_rect_region(Art.texture("anim/" + p.sheet), Rect2(at + Vector2(p.at[0], p.at[1]) * zoom, size * zoom), Rect2(from, size), tint)
 
 
 func _draw() -> void:
-	var size := texture.get_size()
-	var h := size.y * clampf(building.age / RISE, 0.02, 1.0)
+	if building.age < RISE:
+		_unfold()
+		return
 	var parts: Array = art.get("anim", [])
+	var seen := Color(1, 1, 1, smoothstep(RISE, RISE + 0.25, building.age))
 	for i in parts.size():
 		if parts[i].under:
-			_part(self, parts[i], _frame(parts[i], turn[i]), corner(), art.scale, size.y - h)
-	draw_texture_rect_region(texture, Rect2(corner() + Vector2(0, (size.y - h) * art.scale), Vector2(size.x, h) * art.scale), Rect2(0, size.y - h, size.x, h))
+			_part(self, parts[i], _frame(parts[i], turn[i]), corner(), art.scale, seen)
+	draw_texture_rect(texture, Rect2(corner(), texture.get_size() * art.scale), false)
 	for i in parts.size():
 		if not parts[i].under and not parts[i].add:
-			_part(self, parts[i], _frame(parts[i], turn[i]), corner(), art.scale, size.y - h)
+			_part(self, parts[i], _frame(parts[i], turn[i]), corner(), art.scale, seen)
+
+
+## Unpacks like a folded kit: a base plate slides open, then floor after floor comes up out of the one below
+## while its wall panels swing outwards from the front corner and lock. Floors are cut along the isometric edges.
+func _unfold() -> void:
+	if art.has("unfold"):                             # drawn pictures, at half size
+		var u: Dictionary = art.unfold
+		var n := mini(int(building.age / RISE * u.frames), int(u.frames) - 1)
+		var size := Vector2(u.size[0], u.size[1])
+		@warning_ignore("integer_division")
+		var from := Vector2(n % int(u.cols), n / int(u.cols)) * size
+		draw_texture_rect_region(Art.texture("anim/%s_%s_unfold" % [building.side.house, building.kind]), Rect2(corner() + Vector2(u.at[0], u.at[1]) * art.scale, size * 2.0 * art.scale), Rect2(from, size))
+		return
+	var full := _solid()                              # the part of the picture that is not empty
+	var t: float = building.age
+	var foot := Vector2(building.def.foot)
+	var plate := ease(clampf(t / 0.35, 0.0, 1.0), 0.35)
+	var here := Vector2(building.cell) + foot / 2.0
+	var d := PackedVector2Array()
+	for c: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		d.append(Iso.to_screen(here + c * foot * 0.44 * plate) - position)
+	var gone := 1.0 - smoothstep(RISE * 0.45, RISE * 0.9, t)
+	draw_colored_polygon(d, Color(0.27, 0.21, 0.18, 0.85 * gone))
+	d.append(d[0])
+	draw_polyline(d, Color(0.12, 0.08, 0.07, 0.8 * gone), 3.0, true)
+	var step := (RISE - 0.2 - 0.5) / (FLOORS - 1)
+	var middle := full.get_center().x
+	var wide := full.size.x / PANELS
+	var low := full.end.y + full.size.x * 0.25         # the front corner; the cuts climb from there to both sides
+	var high := (low - full.position.y) / FLOORS
+	for k in range(FLOORS - 1, -1, -1):               # upper floors first: they come from behind the lower ones
+		var e := clampf((t - 0.2 - step * k) / 0.5, 0.0, 1.0)
+		if e <= 0.0:
+			continue
+		var sink := high * pow(1.0 - minf(e / 0.6, 1.0), 3.0) if k > 0 else 0.0
+		var hinge := [middle, middle]                 # outer edge of what is open so far, left and right
+		for ring in PANELS / 2:
+			var o := clampf((e - 0.1 - 0.15 * ring) / 0.5, 0.0, 1.0)
+			o = 1.0 + 2.2 * pow(o - 1.0, 3.0) + 1.2 * pow(o - 1.0, 2.0)      # swings a little too far, then locks
+			if o <= 0.0:
+				break
+			var dim := Color.WHITE.lerp(Color(0.42, 0.36, 0.34), clampf(1.0 - o, 0.0, 1.0))
+			for hand in [-1.0, 1.0]:
+				var n := 0 if hand < 0.0 else 1
+				_wall([middle + hand * wide * ring, middle + hand * wide * (ring + 1)], [hinge[n], hinge[n] + hand * wide * o], low - high * k, high, sink, middle, full, dim)
+				hinge[n] += hand * wide * o
+		if e > 0.25 and e < 0.95:                     # sparks where it locks
+			for n in 3:
+				var x := randf_range(hinge[0], hinge[1])
+				var p := corner() + Vector2(x, clampf(low - high * (k + 1) - absf(x - middle) * 0.5 + sink, full.position.y, full.end.y)) * float(art.scale)
+				draw_circle(p, randf_range(2.0, 5.0), Color(1.0, 0.65, 0.25, 0.35))
+				draw_circle(p, randf_range(0.8, 1.8), Color(1.0, 0.95, 0.75))
+
+
+## One panel: `from` are its two edges in the picture, `to` where they stand now.
+func _wall(from: Array, to: Array, base: float, high: float, sink: float, middle: float, full: Rect2, tint: Color) -> void:
+	var pts := PackedVector2Array()
+	var uvs := PackedVector2Array()
+	var size := texture.get_size()
+	for c: Array in [[0, 1.0], [1, 1.0], [1, 0.0], [0, 0.0]]:
+		var y := clampf(base - high * c[1] - absf(from[c[0]] - middle) * 0.5, full.position.y, full.end.y)
+		uvs.append(Vector2(from[c[0]], y) / size)
+		pts.append(corner() + Vector2(to[c[0]], y + sink) * float(art.scale))
+	if absf(pts[0].y - pts[3].y) + absf(pts[1].y - pts[2].y) < 0.5 or absf(pts[0].x - pts[1].x) < 0.5:
+		return
+	draw_primitive(pts.slice(0, 3), PackedColorArray([tint, tint, tint]), uvs.slice(0, 3), texture)
+	draw_primitive(PackedVector2Array([pts[0], pts[2], pts[3]]), PackedColorArray([tint, tint, tint]), PackedVector2Array([uvs[0], uvs[2], uvs[3]]), texture)
+
+
+static var _bounds := {}
+
+## Where the picture shows something, from the outline the rules use.
+func _solid() -> Rect2:
+	var key: String = building.side.house + building.kind
+	if not _bounds.has(key):
+		_bounds[key] = Rect2(texture.get_image().get_used_rect())
+	return _bounds[key]
 
 
 func _draw_lamps() -> void:
@@ -135,7 +213,7 @@ func _draw_lamps() -> void:
 	var parts: Array = art.get("anim", [])
 	for i in parts.size():
 		if parts[i].add:
-			_part(_lamps, parts[i], _frame(parts[i], turn[i]), corner(), art.scale, 0.0)
+			_part(_lamps, parts[i], _frame(parts[i], turn[i]), corner(), art.scale)
 
 
 static func ghost(on: CanvasItem, house: String, kind: String, cell: Vector2i, tint: Color) -> void:
@@ -144,8 +222,8 @@ static func ghost(on: CanvasItem, house: String, kind: String, cell: Vector2i, t
 	var at := Iso.to_screen(Vector2(cell)) + Vector2(a.origin[0], a.origin[1])
 	for p: Dictionary in a.get("anim", []):
 		if p.under:
-			_part(on, p, 0, at, a.scale, 0.0, tint)
+			_part(on, p, 0, at, a.scale, tint)
 	on.draw_texture_rect(t, Rect2(at, t.get_size() * a.scale), false, tint)
 	for p: Dictionary in a.get("anim", []):
 		if not p.under and not p.add:
-			_part(on, p, 0, at, a.scale, 0.0, tint)
+			_part(on, p, 0, at, a.scale, tint)

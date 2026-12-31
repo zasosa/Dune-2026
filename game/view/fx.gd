@@ -22,12 +22,39 @@ static func make(kind: String, at: Vector2, scale_by := 1.0, speed := 18.0, up :
 	f.size = Vector2(d.size[0], d.size[1])
 	f.cols = int(d.cols)
 	f.count = int(d.frames)
-	f.rate = speed
-	f.zoom = scale_by
+	f.rate = d.get("fps", speed)
+	f.zoom = scale_by * float(d.get("scale", 1.0))
 	f.rise = up
-	f.offset = -f.size / 2.0
+	f.offset = -Vector2(d.anchor[0], d.anchor[1]) if d.has("anchor") else -f.size / 2.0
+	if d.get("add", false):
+		f.material = glow()
 	f.position = at
 	return f
+
+
+static var _glow: CanvasItemMaterial
+
+
+static func glow() -> CanvasItemMaterial:
+	if _glow == null:
+		_glow = CanvasItemMaterial.new()
+		_glow.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	return _glow
+
+
+## Light of a blast on the ground around it, gone in a moment.
+static func light(at: Vector2, wide: float, life := 0.35) -> Sprite2D:
+	var s := Sprite2D.new()
+	s.texture = WormView.Ridge.blob
+	s.material = glow()
+	s.position = at
+	s.scale = Vector2(1.0, 0.6) * wide / s.texture.get_width()
+	s.modulate = Color(1.0, 0.62, 0.28, 0.75)
+	s.ready.connect(func():
+		var t := s.create_tween()
+		t.tween_property(s, "modulate:a", 0.0, life).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+		t.tween_callback(s.queue_free))
+	return s
 
 
 func _process(dt: float) -> void:

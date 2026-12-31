@@ -17,7 +17,7 @@ func _ready() -> void:
 ## Used by the build to check that an installed game really starts a battle.
 func _smoke() -> void:
 	await get_tree().create_timer(1.0).timeout
-	start("t", 1, "normal", Menu.MAP)
+	start("t", 1, "normal", Menu.FIRST)
 	await get_tree().create_timer(4.0).timeout
 	var game := current as Game
 	var fine: bool = game.world.time > 2.0 and game.world.buildings.size() == 2 and game.ground.shown.size() > 0
@@ -27,6 +27,7 @@ func _smoke() -> void:
 
 func show_menu() -> void:
 	sound.calm()
+	Pointer.show("arrow")
 	_swap(Menu.new())
 	current.chosen.connect(start)
 	sound.music("menu")

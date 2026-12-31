@@ -74,7 +74,7 @@ func _draw() -> void:
 	if src.size.y > t.get_height():
 		src = Rect2(0, 0, t.get_height() * want, t.get_height())
 		src.position.x = (t.get_width() - src.size.x) / 2.0
-	draw_texture_rect_region(t, pic, src, Color.WHITE if open and not busy else Color(0.36, 0.33, 0.32))
+	draw_texture_rect_region(t, pic, src, Color.WHITE if open and not busy else Color(0.72, 0.67, 0.64) if open else Color(0.36, 0.33, 0.32))
 	if active and not ready:
 		var p: float = line[0].progress
 		draw_rect(Rect2(pic.position, Vector2(pic.size.x, pic.size.y * (1.0 - p))), Color(0.05, 0.03, 0.03, 0.66))

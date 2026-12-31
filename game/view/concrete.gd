@@ -22,6 +22,12 @@ static func tile(house: String, c: Vector2i) -> Texture2D:
 	return Art.texture("concrete/%s_%d" % ["dark" if house == "k" else "tan", 1 + posmod(c.x * 5 + c.y * 7 + c.x * c.y * 3, COUNT)])
 
 
+## A building that is still unfolding gets its shadow little by little.
+func _process(_dt: float) -> void:
+	if world.buildings.any(func(b): return b.age < BuildingView.RISE + 0.1):
+		queue_redraw()
+
+
 func _draw() -> void:
 	for c: Vector2i in world.concrete:
 		var t := tile(world.concrete[c].house, c)
@@ -40,4 +46,4 @@ func _draw() -> void:
 		var art := Art.building(b.side.house, b.kind)
 		if art.get("shadow", false):
 			var s := Art.texture("shadows/%s_%s" % [b.side.house, b.kind])
-			draw_texture_rect(s, Rect2(Iso.to_screen(Vector2(b.cell)) + Vector2(art.origin[0], art.origin[1]), s.get_size() * art.scale), false)
+			draw_texture_rect(s, Rect2(Iso.to_screen(Vector2(b.cell)) + Vector2(art.origin[0], art.origin[1]), s.get_size() * art.scale), false, Color(1, 1, 1, smoothstep(BuildingView.RISE * 0.25, BuildingView.RISE, b.age)))

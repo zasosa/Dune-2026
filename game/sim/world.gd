@@ -767,7 +767,7 @@ func coverage(kind: String, side: Side, cell: Vector2i) -> float:
 
 
 static func starting_health(full: float, covered: float) -> float:
-	return roundf(full * (0.5 + 0.5 * covered))
+	return roundf(full * (Catalog.BARE_HEALTH + (1.0 - Catalog.BARE_HEALTH) * covered))
 
 
 func _pave(side: Side, r: Rect2i) -> void:

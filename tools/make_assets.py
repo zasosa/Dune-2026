@@ -74,6 +74,8 @@ def moving(d, h, n, path, im):
         if not p.get('add'): im.alpha_composite(first, (int(p['at'][0]), int(p['at'][1])))
     if parts: extra['anim'] = parts
     if os.path.exists(f'{path}/{FINAL[n]}_glow.png'): shutil.copy(f'{path}/{FINAL[n]}_glow.png', f'{OUT}/anim/{h}_{n}_glow.png'); extra['glow'] = True
+    if 'unfold' in d:
+        u = d['unfold']; shutil.copy(f"{path}/{u['sheet']}", f'{OUT}/anim/{h}_{n}_unfold.png'); extra['unfold'] = dict(size=u['frame'], cols=u['columns'], frames=u['frames'], fps=u['fps'], at=u['at'])
     if d.get('smoke'): extra['smoke'] = d['smoke']
     return parts, extra
 
