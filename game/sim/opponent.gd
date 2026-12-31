@@ -164,11 +164,8 @@ func _begin(kind: String) -> void:
 			site.laid += 1
 			world.start(side, "slab1" if kind == "rocket_post" and World.core_of(kind, site.cell).has_point(next) else "slab2")
 			return
-	if world._touches_base(side, Rect2i(site.cell, Catalog.BUILDINGS[kind].foot)):
-		world.start(side, kind)
-		site.until = world.time + 45.0
-	else:
-		_give_up(kind)
+	world.start(side, kind)
+	site.until = world.time + 45.0
 
 
 ## The slab that covers most of the site, or else one that brings the concrete closer to it.

@@ -10,7 +10,7 @@ var map: Dictionary
 func _initialize() -> void:
 	map = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/twin_plateaus.json"))
 	var only := OS.get_cmdline_user_args()
-	for name in ["names", "concrete", "crossing", "placement", "economy", "crowded", "production", "battle", "worms", "units", "large"]:
+	for name in ["names", "concrete", "unpaved", "crossing", "placement", "economy", "crowded", "production", "battle", "worms", "units", "large"]:
 		if only.is_empty() or name in only:
 			var t := Time.get_ticks_msec()
 			var problem: String = call("test_" + name)
@@ -280,6 +280,30 @@ func test_concrete() -> String:
 		return "the exit row"
 	if w.coverage("works", t, Vector2i(20, 20)) != 1.0 or w.buildings[0].hp != 3200:
 		return "the Fremen start damaged"
+	return "pass"
+
+
+## Every house can put up every building without laying a single slab, wherever a player squeezes them in.
+## Houses with concrete start them at 80% health, the Fremen at full health.
+func test_unpaved() -> String:
+	for house: String in Catalog.HOUSES:
+		for order: Array in [Catalog.BUILD_MENU, ["power", "refinery", "radar", "rocket_post", "works", "barracks"], ["power", "barracks", "refinery", "power", "works", "radar", "rocket_post"]]:
+			for seed_value in 4:
+				var w := world(seed_value, 9000.0, [house, "t" if house == "i" else "i"])
+				var side := w.sides[0]
+				var home: Vector2i = w.buildings[0].cell
+				for kind: String in order:
+					var spots := []
+					for r in range(1, 13):
+						for c in World.ring(home, r):
+							if spots.size() < 3 and w.why_not(kind, side, c) == "" and w.coverage(kind, side, c) in ([1.0] if house == "t" else [0.0]):
+								spots.append(c)
+					if spots.is_empty():
+						return "%s: no place for %s without concrete, after %s" % [Catalog.HOUSES[house].name, Catalog.title(kind), w.buildings.filter(func(b): return b.side == side).map(func(b): return b.kind)]
+					var b := w.add_building(kind, side, spots[seed_value % spots.size()])
+					var share := b.hp / b.max_hp()
+					if absf(share - (1.0 if house == "t" else 0.8)) > 0.002:
+						return "%s: %s starts with %d%%" % [Catalog.HOUSES[house].name, b.def.name, roundi(share * 100)]
 	return "pass"
 
 

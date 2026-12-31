@@ -1,3 +1,7 @@
+New in 0.10.1:
+
+- **Fixed:** Harkonnen, Atreides and Ordos could soon find no place for the radar and other buildings without laying concrete first. Now every building may stand on bare rock up to five tiles from your base. Without concrete it starts with 80% health, as before.
+
 New in 0.10.0:
 
 - **Every house has its own army.** Seven units each, with names, prices and strengths of their own.

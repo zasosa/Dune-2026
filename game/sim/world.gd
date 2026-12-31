@@ -693,7 +693,8 @@ func tile_buildable(c: Vector2i) -> bool:
 
 
 ## Empty text if the building may stand here, otherwise the reason in plain words.
-## With `reach` false the building need not touch the base yet: the computer paves its way there first.
+## Every house may build up to five tiles from its base, on bare rock too, and anywhere along its own concrete.
+## With `reach` false that concrete does not count: the computer looks for places near its buildings.
 func why_not(kind: String, side: Side, cell: Vector2i, thorough := true, reach := true) -> String:
 	if Catalog.SLABS.has(kind):
 		return _why_no_slab(kind, side, cell)
@@ -714,10 +715,7 @@ func why_not(kind: String, side: Side, cell: Vector2i, thorough := true, reach :
 			return "Too close to %s" % b.def.name
 		if b.side == side and b.rect().grow(5).intersects(me):
 			near = true
-	if reach and Catalog.paves(side.house) and buildings.any(func(b): return b.side == side):
-		if not _touches_base(side, me):
-			return "Lay concrete up to here first"
-	elif not near and buildings.any(func(b): return b.side == side):
+	if not near and not (reach and _touches_base(side, me)) and buildings.any(func(b): return b.side == side):
 		return "Too far from your base"
 	var at := Iso.to_screen(Vector2(cell))
 	var strips := _moved(Art.outline(side.house, kind), at)
