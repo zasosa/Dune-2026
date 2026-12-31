@@ -22,15 +22,16 @@ def run(name):
     def room(n, a, b, strict=True):
         p = PROPS[n]; w, h = p['foot']
         if a < 5 or b < 5 or a + w > S - 5 or b + h > S - 5: return False
-        q = (slice(b, b + h), slice(a, a + w)); solid = bool(p['blocks']); g = set(t[q].ravel())
-        if used[max(b - 3, 0):b + h + 3, max(a - 3, 0):a + w + 3].any() or 'c' in g or spice[q].any(): return False
-        if not strict: return True
+        q = (slice(b, b + h), slice(a, a + w)); solid = bool(p['blocks']); gap = 3 if strict else 1; g = set(t[q].ravel())
+        if used[max(b - gap, 0):b + h + gap, max(a - gap, 0):a + w + gap].any() or 'c' in g or spice[q].any(): return False
+        if not strict: return not solid or wall[q].min() > 2.2
         if len(g) > 1 or p['ground'] != 'both' and g != {p['ground'][0]}: return False
         return base[q].min() > (19 if solid else 14) and needle[q].min() > 3 and wall[q].min() > (3.5 if solid else 2) and field[q].min() > (1.5 if solid else 1)
 
     def add(n, a, b): w, h = PROPS[n]['foot']; put.append([n, int(a), int(b)]); used[b:b + h, a:a + w] = True
     for n, a, b in SET['places'].get(name, []):
-        if n in PROPS and room(n, a, b, False): add(n, a, b)
+        near = [(a + i, b + j) for i, j in sorted(((i, j) for i in range(-6, 7) for j in range(-6, 7)), key=lambda q: np.hypot(*q)) if room(n, a + i, b + j, False)]
+        if near: add(n, *near[0])
         else: print(name, 'has no room for', n, a, b)
     names = [n for n in PROPS if SET['weights'].get(n, 1) > 0]; share = np.array([SET['weights'].get(n, 1) for n in names], float); share /= share.sum()
     for _ in range(int(S * S / SET['tiles_per_prop'])):

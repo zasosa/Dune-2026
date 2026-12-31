@@ -21,6 +21,7 @@ var clock := Look.label("", 20, Look.DIM)
 var tools := {}
 var curtain: Control
 var _shown := 0.0
+var _tool_shown := ""
 
 
 func _ready() -> void:
@@ -29,7 +30,14 @@ func _ready() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
-	bar.add_theme_stylebox_override("panel", Look.box(Look.PANEL, Catalog.HOUSES[game.me.house].color.darkened(0.25), 2, 0, 11))
+	var ground := StyleBoxEmpty.new()
+	ground.set_content_margin_all(11)
+	bar.add_theme_stylebox_override("panel", ground)
+	bar.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	bar.draw.connect(func():
+		var t := Art.texture("panel/%s_panel" % game.me.house)
+		bar.draw_texture_rect_region(t, Rect2(Vector2.ZERO, bar.size), Rect2(0, 0, t.get_width(), bar.size.y * 2.0))
+		bar.draw_rect(Rect2(-5, 0, 5, bar.size.y), Color(0, 0, 0, 0.22)))
 	bar.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
 	bar.offset_left = -WIDTH
 	bar.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -43,15 +51,23 @@ func _ready() -> void:
 	house.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(house)
 	top.add_child(credits)
-	v.add_child(top)
+	v.add_child(_inset(top))
 	power_bar.show_percentage = false
 	power_bar.custom_minimum_size.y = 7
 	power_bar.add_theme_stylebox_override("background", Look.box(Look.INK, Look.EDGE, 1, 2, 0))
-	v.add_child(power)
-	v.add_child(power_bar)
+	v.add_child(_inset(power))
+	v.add_child(_inset(power_bar))
 	radar.game = game
-	radar.custom_minimum_size = Vector2(0, (WIDTH - 26) / 2.0)
-	v.add_child(radar)
+	radar.custom_minimum_size = Vector2(0, 152)
+	var rim := Control.new()
+	rim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rim.draw.connect(func(): rim.draw_texture_rect(Art.texture("panel/%s_radar" % game.me.house), Rect2(-11, -11, 330, 174), false))
+	radar.add_child(rim)
+	var around := MarginContainer.new()
+	around.add_theme_constant_override("margin_top", 8)
+	around.add_theme_constant_override("margin_bottom", 9)
+	around.add_child(radar)
+	v.add_child(around)
 
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
@@ -83,16 +99,19 @@ func _ready() -> void:
 	about.add_theme_constant_override("separation", 0)
 	about.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	info_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info_text.custom_minimum_size.x = WIDTH - 26
+	info_text.custom_minimum_size.x = WIDTH - 40
 	about.add_child(info_title)
 	about.add_child(info_text)
-	v.add_child(about)
+	var about_ := _inset(about)
+	about_.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(about_)
 	var row2 := HBoxContainer.new()
 	row2.add_theme_constant_override("separation", 6)
 	v.add_child(row2)
 	for t in [["repair", "Repair"], ["sell", "Sell"], ["menu", "Menu"]]:
 		var b := Look.button(t[1], _tool.bind(t[0]), 21)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		PaintedFrame.dress(b, game.me.house)
 		row2.add_child(b)
 		tools[t[0]] = b
 
@@ -113,6 +132,15 @@ func _ready() -> void:
 	_shown = game.me.credits
 
 
+## Text keeps clear of the painted rails.
+func _inset(c: Control) -> MarginContainer:
+	var m := MarginContainer.new()
+	m.add_theme_constant_override("margin_left", 8)
+	m.add_theme_constant_override("margin_right", 8)
+	m.add_child(c)
+	return m
+
+
 func _slabs() -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
@@ -131,8 +159,8 @@ func open_tab(which: String) -> void:
 	tab = which
 	for t: String in pages:
 		pages[t].visible = t == which
-		tabs[t].add_theme_color_override("font_color", Look.GOLD if t == which else Look.DIM)
-		tabs[t].add_theme_stylebox_override("normal", Look.box(Color("5d3a28") if t == which else Look.INK, Look.GOLD if t == which else Look.EDGE, 1, 4, 7))
+		tabs[t].add_theme_color_override("font_color", Color.WHITE if t == which else Look.DIM.lightened(0.25))
+		PaintedFrame.dress(tabs[t], game.me.house, t == which)
 
 
 func covers(p: Vector2) -> bool:
@@ -162,7 +190,9 @@ func _process(dt: float) -> void:
 	power_bar.add_theme_stylebox_override("fill", Look.box(Look.BAD if game.me.low_power() else Color("7fce5a"), Color.TRANSPARENT, 0, 2, 0))
 	clock.text = "%d:%02d   %s difficulty" % [int(game.world.time) / 60, int(game.world.time) % 60, Opponent.LEVELS[game.level].title]
 	for t in ["repair", "sell"]:
-		tools[t].add_theme_color_override("font_color", Look.GOLD if game.tool == t else Look.CREAM)
+		if game.tool != _tool_shown:
+			PaintedFrame.dress(tools[t], game.me.house, game.tool == t)
+	_tool_shown = game.tool
 	_describe()
 
 

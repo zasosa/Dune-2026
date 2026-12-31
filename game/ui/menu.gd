@@ -192,26 +192,28 @@ func _maps() -> void:
 	var grid := GridContainer.new()
 	grid.columns = 4
 	grid.add_theme_constant_override("h_separation", 14)
-	grid.add_theme_constant_override("v_separation", 14)
+	grid.add_theme_constant_override("v_separation", 10)
 	v.add_child(grid)
 	for id: String in MAPS:
 		var m := Game.load_map(id)
 		var b := Look.button("", _press(func(): map_name = id; _houses()), 24)
-		b.custom_minimum_size = Vector2(330, 236)
+		b.custom_minimum_size = Vector2(330, 198)
 		grid.add_child(b)
 		var box := VBoxContainer.new()
 		box.set_anchors_preset(Control.PRESET_FULL_RECT)
-		box.offset_left = 12; box.offset_right = -12; box.offset_top = 10; box.offset_bottom = -8
+		box.offset_left = 12; box.offset_right = -12; box.offset_top = 8; box.offset_bottom = -6
+		box.add_theme_constant_override("separation", 0)
 		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(box)
 		var pic := Control.new()
 		var t: Texture2D = load("res://art/ground/%s/minimap.png" % id)
 		pic.draw.connect(func(): RadarMap.diamond(pic, t, Rect2(Vector2.ZERO, pic.size)))
-		pic.custom_minimum_size = Vector2(300, 152)
+		pic.custom_minimum_size = Vector2(260, 130)
+		pic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		box.add_child(pic)
-		box.add_child(Look.label(m.title, 28, Look.CREAM, true))
-		box.add_child(Look.label("Up to %d houses, %d x %d tiles" % [mini(m.start.size(), Catalog.HOUSES.size()), m.size, m.size], 20, Look.DIM))
+		box.add_child(Look.label(m.title, 26, Look.CREAM, true))
+		box.add_child(Look.label("%s, up to %d houses, %d x %d tiles" % ["Small" if m.size < 70 else "Medium" if m.size < 110 else "Large" if m.size < 150 else "Huge", mini(m.start.size(), Catalog.HOUSES.size()), m.size, m.size], 18, Look.DIM))
 	_back(v)
 
 
@@ -220,19 +222,20 @@ func _house_card(h: String) -> Control:
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(330, 400)
-	b.add_theme_stylebox_override("normal", Look.box(Color(Look.PANEL, 0.96), d.color.darkened(0.35), 2, 6, 14))
-	b.add_theme_stylebox_override("hover", Look.box(Look.RAISED, d.color, 3, 6, 14))
+	b.add_theme_stylebox_override("normal", PaintedFrame.of(h, "card", Vector2(14, 14), 0.8))
+	b.add_theme_stylebox_override("hover", PaintedFrame.of(h, "card_hover", Vector2(14, 14), 0.8))
+	b.add_theme_stylebox_override("pressed", PaintedFrame.of(h, "card_ready", Vector2(14, 14), 0.8))
 	b.pressed.connect(func(): sound.play("menuclick"); chosen.emit(h, opponents, level, map_name, sound.worms))
 	var v := VBoxContainer.new()
 	v.set_anchors_preset(Control.PRESET_FULL_RECT)
-	v.offset_left = 14; v.offset_right = -14; v.offset_top = 14; v.offset_bottom = -14
+	v.offset_left = 24; v.offset_right = -22; v.offset_top = 20; v.offset_bottom = -18
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(v)
 	var pic := TextureRect.new()
 	pic.texture = Art.icon(h, "yard")
-	pic.expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
-	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	pic.custom_minimum_size = Vector2(300, 190)
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pic.custom_minimum_size = Vector2(270, 180)
 	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(pic)
 	v.add_child(Look.label(d.name, 40, d.color, true))

@@ -1,0 +1,88 @@
+{
+ "scale": 0.5,
+ "panel": {
+  "size": [
+   660,
+   2160
+  ],
+  "rails": [
+   22,
+   20
+  ],
+  "repeats": "vertical"
+ },
+ "card": {
+  "size": [
+   240,
+   216
+  ],
+  "border": [
+   22,
+   22,
+   22,
+   22
+  ],
+  "inside": [
+   14,
+   14,
+   14,
+   14
+  ],
+  "states": [
+   "",
+   "hover",
+   "ready",
+   "off"
+  ]
+ },
+ "button": {
+  "size": [
+   240,
+   80
+  ],
+  "border": [
+   24,
+   24,
+   24,
+   24
+  ],
+  "inside": [
+   14,
+   10,
+   14,
+   10
+  ],
+  "states": [
+   "",
+   "hover",
+   "pressed",
+   "disabled",
+   "on"
+  ]
+ },
+ "radar": {
+  "size": [
+   660,
+   348
+  ],
+  "opening": [
+   22,
+   22,
+   616,
+   304
+  ],
+  "border": [
+   40,
+   40,
+   40,
+   40
+  ]
+ },
+ "colors": {
+  "field": "1d2222",
+  "trim": "606668",
+  "accent": "568e34",
+  "glow": "a8ff5c"
+ },
+ "note": "double size, draw at 0.5; borders are left, top, right, bottom in picture pixels"
+}

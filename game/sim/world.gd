@@ -119,7 +119,7 @@ func _add_prop(title: String, cell: Vector2i) -> void:
 		nav.close(cells)
 
 
-## One worm on a small map, two on a large one. The first shows up when the bases stand.
+## One worm on a small map, two on a large one, three on a huge one. The first shows up when the bases stand.
 func _wake_worms() -> void:
 	worm_grid.region = Rect2i(0, 0, size, size)
 	worm_grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
@@ -136,7 +136,7 @@ func _wake_worms() -> void:
 				worm_sand.append(c)
 	if worm_sand.size() < 40:
 		return
-	for i in 1 if size < 70 else 2:
+	for i in 1 if size < 70 else 2 if size < 150 else 3:
 		var w := Worm.new()
 		w.setup(self, 150.0 + 60.0 * i)
 		worms.append(w)

@@ -18,7 +18,7 @@ func setup(k: String, s: Side, w: World) -> void:
 	side = s
 	world = w
 	small = Catalog.SLABS.has(k)
-	custom_minimum_size = Vector2(72, 84) if small else Vector2(150, 108 if Catalog.paves(s.house) else 128)
+	custom_minimum_size = Vector2(72, 86) if small else Vector2(150, 111 if Catalog.paves(s.house) else 128)
 	mouse_entered.connect(func(): over = true; hovered.emit(kind))
 	mouse_exited.connect(func(): over = false; hovered.emit(""))
 
@@ -64,30 +64,25 @@ func _draw() -> void:
 	var active: bool = mine > 0 and line[0].kind == kind
 	var ready: bool = active and line[0].ready
 	var busy := Catalog.by_yard(kind) and not line.is_empty() and not active
-	var edge := Look.GOLD if ready or (over and open) else Look.EDGE
-	draw_style_box(Look.box(Look.RAISED if open else Look.INK, edge, 2 if ready else 1, 4, 0), Rect2(Vector2.ZERO, size))
-	var pic := Rect2(4, 4, size.x - 8, size.y - (44 if small else 54))
+	var bright := ready and int(Time.get_ticks_msec() / 400.0) % 2 == 0
+	draw_style_box(PaintedFrame.of(side.house, "card_ready" if bright else "card_off" if not open else "card_hover" if over or ready else "card"), Rect2(Vector2.ZERO, size))
+	var pic := Rect2(8, 8, size.x - 16, size.y - (52 if small else 57))
 	var t := Art.icon(side.house, kind)
-	var want := pic.size.x / pic.size.y
-	var src := Rect2(0, 0, t.get_width(), t.get_width() / want)
-	src.position.y = (t.get_height() - src.size.y) / 2.0
-	if src.size.y > t.get_height():
-		src = Rect2(0, 0, t.get_height() * want, t.get_height())
-		src.position.x = (t.get_width() - src.size.x) / 2.0
-	draw_texture_rect_region(t, pic, src, Color.WHITE if open and not busy else Color(0.72, 0.67, 0.64) if open else Color(0.36, 0.33, 0.32))
+	var k := minf(pic.size.x / t.get_width(), pic.size.y / t.get_height())
+	var fit := t.get_size() * k
+	draw_texture_rect(t, Rect2(pic.get_center() - fit / 2.0, fit), false, Color.WHITE if open and not busy else Color(0.72, 0.67, 0.64) if open else Color(0.36, 0.33, 0.32))
 	if active and not ready:
 		var p: float = line[0].progress
-		draw_rect(Rect2(pic.position, Vector2(pic.size.x, pic.size.y * (1.0 - p))), Color(0.05, 0.03, 0.03, 0.66))
-		draw_rect(Rect2(pic.position + Vector2(0, pic.size.y - 5), Vector2(pic.size.x * p, 5)), Look.GOLD)
-	if ready and int(Time.get_ticks_msec() / 400.0) % 2 == 0:
-		draw_rect(pic, Color(1, 0.75, 0.3, 0.18))
+		var top := fit.y * (1.0 - p)
+		draw_texture_rect_region(t, Rect2(pic.get_center() - fit / 2.0, Vector2(fit.x, top)), Rect2(0, 0, t.get_width(), t.get_height() * (1.0 - p)), Color(0.12, 0.10, 0.10, 0.72))
+		draw_rect(Rect2(pic.position + Vector2(0, pic.size.y - 4), Vector2(pic.size.x * p, 4)), PaintedFrame.colors(side.house).glow)
 	var font := Look.theme().default_font
 	if mine > 1 or (mine > 0 and Catalog.UNITS.has(kind)):
 		draw_rect(Rect2(size.x - 34, 6, 28, 26), Color(0.08, 0.05, 0.04, 0.9))
 		draw_string(font, Vector2(size.x - 34, 27), str(mine), HORIZONTAL_ALIGNMENT_CENTER, 28, 22, Look.GOLD)
-	draw_string(font, Vector2(2, size.y - (24 if small else 29)), def.get("short", def.name), HORIZONTAL_ALIGNMENT_CENTER, size.x - 4, 18 if small else 20, Look.CREAM if open else Look.DIM)
+	draw_string(font, Vector2(2, size.y - (27 if small else 31)), def.get("short", def.name), HORIZONTAL_ALIGNMENT_CENTER, size.x - 4, 18 if small else 20, Look.CREAM if open else Look.DIM)
 	var poor: bool = open and mine == 0 and side.credits < def.cost
 	var line_size := 17
-	while line_size > 11 and font.get_string_size(status(), HORIZONTAL_ALIGNMENT_LEFT, -1, line_size).x > size.x - 6:
+	while line_size > 11 and font.get_string_size(status(), HORIZONTAL_ALIGNMENT_LEFT, -1, line_size).x > size.x - 18:
 		line_size -= 1
-	draw_string(font, Vector2(2, size.y - (6 if small else 9)), status(), HORIZONTAL_ALIGNMENT_CENTER, size.x - 4, line_size, Look.GOLD if ready or active else (Look.BAD if poor else Look.DIM))
+	draw_string(font, Vector2(2, size.y - (11 if small else 12)), status(), HORIZONTAL_ALIGNMENT_CENTER, size.x - 4, line_size, Color.WHITE if ready or active else (Look.BAD if poor else Color("c9b195") if open else Look.DIM))

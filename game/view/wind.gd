@@ -38,7 +38,9 @@ void fragment() {
 	float fine = texture(noise, vec2(along.x / 700.0, along.y / 70.0 + bend * 2.0)).r;
 	float where = texture(noise, (p - drift * 0.55) / 2600.0 + 0.37).r;
 	float veil = smoothstep(0.50, 0.72, thin) * (0.45 + 0.55 * fine) * smoothstep(0.62 - 0.32 * strength, 0.80, where + 0.18 * strength);
-	COLOR = vec4(1.0, 0.90, 0.69, veil * mix(0.22, 0.62, open) * (0.40 + 0.60 * strength) * fade);
+	vec2 inside = min(g, 1.0 - g) * tiles;
+	veil *= smoothstep(-1.0, 2.5, min(inside.x, inside.y));
+	COLOR = vec4(1.0, 0.90, 0.69, veil * mix(0.18, 0.46, open) * (0.40 + 0.60 * strength) * fade);
 }"
 
 

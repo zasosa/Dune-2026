@@ -318,14 +318,22 @@ func _on_building(b: Building) -> void:
 	high.add_child(harm)
 	v.tree_exiting.connect(harm.queue_free)
 	if world.time > 0.0:
-		for i in 7:
-			var edge := Vector2(b.cell) + Vector2(randf() * b.def.foot.x, b.def.foot.y)
-			if i % 2:
-				edge = Vector2(b.cell) + Vector2(b.def.foot.x, randf() * b.def.foot.y)
-			for k in 3:
-				dust.puff(Iso.to_screen(edge) + Vector2(randf_range(-14, 14), randf_range(-8, 6)), Vector2(randf_range(-34, 34), randf_range(-22, 4)), randf_range(46, 90), randf_range(1.2, 2.0))
+		get_tree().create_timer(0.3, false).timeout.connect(func(): _raise_dust(b))
 		if b.side == me:
 			sound.play("buildingslam")
+			get_tree().create_timer(0.8, false).timeout.connect(func(): sound.play("buildingslam", 0.45))
+
+
+## The floor plates of an unfolding building hit the ground.
+func _raise_dust(b: Building) -> void:
+	if not b in world.buildings:
+		return
+	var c := Vector2(b.cell)
+	var f := Vector2(b.def.foot)
+	for p: Vector2 in [Vector2(f.x * 0.45, f.y + 0.1), Vector2(f.x + 0.1, f.y * 0.45), Vector2(f.x, f.y)]:
+		var d := Fx.make("dust", Iso.to_screen(c + p), 0.55 + 0.3 * f.x, randf_range(11.0, 14.0))
+		d.modulate.a = 0.8
+		high.add_child(d)
 
 
 func _on_building_gone(b: Building, sold: bool) -> void:

@@ -2,9 +2,7 @@ class_name BuildingView
 extends Node2D
 ## A building with its moving parts, lamps and smoke. When power is short, what needs it slows down and stops.
 
-const RISE := 1.7                      ## seconds in which a new building unfolds
-const FLOORS := 5
-const PANELS := 6
+const RISE := 1.65                     ## seconds in which a new building unfolds
 var building: Building
 var game: Game
 var art: Dictionary
@@ -15,6 +13,7 @@ var glow := 0.0
 var _lamps: Node2D
 var _phase := randf() * TAU
 var _smoke: Node2D
+var _sheet: Texture2D                  ## pictures of the unfolding
 var _puff := 0.0                       ## how thick the smoke is
 
 
@@ -39,6 +38,8 @@ func setup(b: Building, g: Game = null) -> void:
 		add_child(_smoke)
 	# sorted by the lowest corner of the footprint
 	position = Iso.to_screen(b.middle())
+	if b.age < RISE:
+		ResourceLoader.load_threaded_request(_sheet_path())
 
 
 func corner() -> Vector2:
@@ -118,6 +119,7 @@ func _draw() -> void:
 	if building.age < RISE:
 		_unfold()
 		return
+	_sheet = null
 	var parts: Array = art.get("anim", [])
 	var seen := Color(1, 1, 1, smoothstep(RISE, RISE + 0.25, building.age))
 	for i in parts.size():
@@ -129,81 +131,23 @@ func _draw() -> void:
 			_part(self, parts[i], _frame(parts[i], turn[i]), corner(), art.scale, seen)
 
 
-## Unpacks like a folded kit: a base plate slides open, then floor after floor comes up out of the one below
-## while its wall panels swing outwards from the front corner and lock. Floors are cut along the isometric edges.
+## A packed container opens, walls swing up and lock, roofs and masts slide out of each other. The sheet is large,
+## so it is loaded in the background when the building is placed and forgotten when it stands.
 func _unfold() -> void:
-	if art.has("unfold"):                             # drawn pictures, at half size
-		var u: Dictionary = art.unfold
-		var n := mini(int(building.age / RISE * u.frames), int(u.frames) - 1)
-		var size := Vector2(u.size[0], u.size[1])
-		@warning_ignore("integer_division")
-		var from := Vector2(n % int(u.cols), n / int(u.cols)) * size
-		draw_texture_rect_region(Art.texture("anim/%s_%s_unfold" % [building.side.house, building.kind]), Rect2(corner() + Vector2(u.at[0], u.at[1]) * art.scale, size * 2.0 * art.scale), Rect2(from, size))
-		return
-	var full := _solid()                              # the part of the picture that is not empty
-	var t: float = building.age
-	var foot := Vector2(building.def.foot)
-	var plate := ease(clampf(t / 0.35, 0.0, 1.0), 0.35)
-	var here := Vector2(building.cell) + foot / 2.0
-	var d := PackedVector2Array()
-	for c: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
-		d.append(Iso.to_screen(here + c * foot * 0.44 * plate) - position)
-	var gone := 1.0 - smoothstep(RISE * 0.45, RISE * 0.9, t)
-	draw_colored_polygon(d, Color(0.27, 0.21, 0.18, 0.85 * gone))
-	d.append(d[0])
-	draw_polyline(d, Color(0.12, 0.08, 0.07, 0.8 * gone), 3.0, true)
-	var step := (RISE - 0.2 - 0.5) / (FLOORS - 1)
-	var middle := full.get_center().x
-	var wide := full.size.x / PANELS
-	var low := full.end.y + full.size.x * 0.25         # the front corner; the cuts climb from there to both sides
-	var high := (low - full.position.y) / FLOORS
-	for k in range(FLOORS - 1, -1, -1):               # upper floors first: they come from behind the lower ones
-		var e := clampf((t - 0.2 - step * k) / 0.5, 0.0, 1.0)
-		if e <= 0.0:
-			continue
-		var sink := high * pow(1.0 - minf(e / 0.6, 1.0), 3.0) if k > 0 else 0.0
-		var hinge := [middle, middle]                 # outer edge of what is open so far, left and right
-		for ring in PANELS / 2:
-			var o := clampf((e - 0.1 - 0.15 * ring) / 0.5, 0.0, 1.0)
-			o = 1.0 + 2.2 * pow(o - 1.0, 3.0) + 1.2 * pow(o - 1.0, 2.0)      # swings a little too far, then locks
-			if o <= 0.0:
-				break
-			var dim := Color.WHITE.lerp(Color(0.42, 0.36, 0.34), clampf(1.0 - o, 0.0, 1.0))
-			for hand in [-1.0, 1.0]:
-				var n := 0 if hand < 0.0 else 1
-				_wall([middle + hand * wide * ring, middle + hand * wide * (ring + 1)], [hinge[n], hinge[n] + hand * wide * o], low - high * k, high, sink, middle, full, dim)
-				hinge[n] += hand * wide * o
-		if e > 0.25 and e < 0.95:                     # sparks where it locks
-			for n in 3:
-				var x := randf_range(hinge[0], hinge[1])
-				var p := corner() + Vector2(x, clampf(low - high * (k + 1) - absf(x - middle) * 0.5 + sink, full.position.y, full.end.y)) * float(art.scale)
-				draw_circle(p, randf_range(2.0, 5.0), Color(1.0, 0.65, 0.25, 0.35))
-				draw_circle(p, randf_range(0.8, 1.8), Color(1.0, 0.95, 0.75))
+	if _sheet == null:
+		if ResourceLoader.load_threaded_get_status(_sheet_path()) == ResourceLoader.THREAD_LOAD_IN_PROGRESS and building.age < 0.3:
+			return
+		_sheet = ResourceLoader.load_threaded_get(_sheet_path())
+	var u: Dictionary = art.unfold
+	var n := mini(int(building.age * u.fps), int(u.frames) - 1)
+	var size := Vector2(u.size[0], u.size[1])
+	@warning_ignore("integer_division")
+	var from := Vector2(n % int(u.cols), n / int(u.cols)) * size
+	draw_texture_rect_region(_sheet, Rect2(corner() + Vector2(u.at[0], u.at[1]) * art.scale, size * 2.0 * art.scale), Rect2(from, size))
 
 
-## One panel: `from` are its two edges in the picture, `to` where they stand now.
-func _wall(from: Array, to: Array, base: float, high: float, sink: float, middle: float, full: Rect2, tint: Color) -> void:
-	var pts := PackedVector2Array()
-	var uvs := PackedVector2Array()
-	var size := texture.get_size()
-	for c: Array in [[0, 1.0], [1, 1.0], [1, 0.0], [0, 0.0]]:
-		var y := clampf(base - high * c[1] - absf(from[c[0]] - middle) * 0.5, full.position.y, full.end.y)
-		uvs.append(Vector2(from[c[0]], y) / size)
-		pts.append(corner() + Vector2(to[c[0]], y + sink) * float(art.scale))
-	if absf(pts[0].y - pts[3].y) + absf(pts[1].y - pts[2].y) < 0.5 or absf(pts[0].x - pts[1].x) < 0.5:
-		return
-	draw_primitive(pts.slice(0, 3), PackedColorArray([tint, tint, tint]), uvs.slice(0, 3), texture)
-	draw_primitive(PackedVector2Array([pts[0], pts[2], pts[3]]), PackedColorArray([tint, tint, tint]), PackedVector2Array([uvs[0], uvs[2], uvs[3]]), texture)
-
-
-static var _bounds := {}
-
-## Where the picture shows something, from the outline the rules use.
-func _solid() -> Rect2:
-	var key: String = building.side.house + building.kind
-	if not _bounds.has(key):
-		_bounds[key] = Rect2(texture.get_image().get_used_rect())
-	return _bounds[key]
+func _sheet_path() -> String:
+	return "res://art/unfold/%s_%s.png" % [building.side.house, building.kind]
 
 
 func _draw_lamps() -> void:

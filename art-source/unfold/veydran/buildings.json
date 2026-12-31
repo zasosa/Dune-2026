@@ -1,0 +1,133 @@
+{
+ "buildings": {
+  "yard": {
+   "unfold": {
+    "sheet": "yard_unfold.png",
+    "frame": [
+     425,
+     406
+    ],
+    "columns": 6,
+    "frames": 24,
+    "fps": 15,
+    "at": [
+     6,
+     4
+    ]
+   }
+  },
+  "refinery": {
+   "unfold": {
+    "sheet": "refinery_unfold.png",
+    "frame": [
+     357,
+     321
+    ],
+    "columns": 6,
+    "frames": 24,
+    "fps": 15,
+    "at": [
+     6,
+     4
+    ]
+   }
+  },
+  "works": {
+   "unfold": {
+    "sheet": "works_unfold.png",
+    "frame": [
+     366,
+     304
+    ],
+    "columns": 6,
+    "frames": 24,
+    "fps": 15,
+    "at": [
+     4,
+     0
+    ]
+   }
+  },
+  "powerplant": {
+   "unfold": {
+    "sheet": "powerplant_unfold.png",
+    "frame": [
+     238,
+     169
+    ],
+    "columns": 6,
+    "frames": 24,
+    "fps": 15,
+    "at": [
+     4,
+     6
+    ]
+   }
+  },
+  "outpost": {
+   "unfold": {
+    "sheet": "outpost_unfold.png",
+    "frame": [
+     199,
+     296
+    ],
+    "columns": 6,
+    "frames": 24,
+    "fps": 15,
+    "at": [
+     4,
+     4
+    ]
+   }
+  },
+  "barracks": {
+   "unfold": {
+    "sheet": "barracks_unfold.png",
+    "frame": [
+     305,
+     251
+    ],
+    "columns": 6,
+    "frames": 24,
+    "fps": 15,
+    "at": [
+     4,
+     6
+    ]
+   }
+  },
+  "gunpost": {
+   "unfold": {
+    "sheet": "gunpost_unfold.png",
+    "frame": [
+     136,
+     169
+    ],
+    "columns": 6,
+    "frames": 24,
+    "fps": 15,
+    "at": [
+     6,
+     4
+    ]
+   }
+  },
+  "rocketpost": {
+   "unfold": {
+    "sheet": "rocketpost_unfold.png",
+    "frame": [
+     154,
+     195
+    ],
+    "columns": 6,
+    "frames": 24,
+    "fps": 15,
+    "at": [
+     4,
+     6
+    ]
+   }
+  }
+ },
+ "note": "half size, draw at 1.0; at = where the frame's corner lies in the building's picture at full size; the last frame is the building's base picture"
+}

@@ -24,7 +24,6 @@ BUILDINGS = dict(yard=(0, 0, 3, 3, .86), refinery=(1, 0, 3, 3, .86), works=(2, 0
 VEHICLES = dict(tank=('tank', True, .68, 20), launcher=('salvo', True, .72, 28), buggy=('raid', False, .68, 16), harvester=('haul', False, .62, 20))
 SOLDIERS = dict(rifleman=('troop', 1.0, 18), rocketeer=('lance', 1.0, 18))
 UNIT_CELL = dict(tank=(0, 2), buggy=(1, 2), harvester=(2, 2), rifleman=(3, 2), launcher=(0, 3))
-BACK = dict(t=(46, 82, 82), k=(92, 40, 32), i=(76, 58, 104), v=(52, 78, 50))
 
 
 def sheet(h): return Image.open(f'{SRC}/sheets/{HOUSES[h]}.png').convert('RGBA')
@@ -74,8 +73,10 @@ def moving(d, h, n, path, im):
         if not p.get('add'): im.alpha_composite(first, (int(p['at'][0]), int(p['at'][1])))
     if parts: extra['anim'] = parts
     if os.path.exists(f'{path}/{FINAL[n]}_glow.png'): shutil.copy(f'{path}/{FINAL[n]}_glow.png', f'{OUT}/anim/{h}_{n}_glow.png'); extra['glow'] = True
-    if 'unfold' in d:
-        u = d['unfold']; shutil.copy(f"{path}/{u['sheet']}", f'{OUT}/anim/{h}_{n}_unfold.png'); extra['unfold'] = dict(size=u['frame'], cols=u['columns'], frames=u['frames'], fps=u['fps'], at=u['at'])
+    u = f'{SRC}/unfold/{HOUSES[h]}'
+    if os.path.exists(u + '/buildings.json'):
+        e = json.load(open(u + '/buildings.json')); e = e.get('buildings', e)[FINAL[n]]['unfold']; os.makedirs(f'{OUT}/unfold', exist_ok=True); shutil.copy(f"{u}/{e['sheet']}", f'{OUT}/unfold/{h}_{n}.png')
+        extra['unfold'] = dict(size=e['frame'], cols=e['columns'], frames=e['frames'], fps=e['fps'], at=e['at'])
     if d.get('smoke'): extra['smoke'] = d['smoke']
     return parts, extra
 
@@ -130,14 +131,11 @@ def building(job):
 def icon(art, h, n):
     W, H = 264, 176
     art = art.crop(art.getbbox())
-    k = min((W - 20) / art.width, (H - 14) / art.height)
+    k = min((W - 4) / art.width, (H - 4) / art.height)
     art = art.resize((max(1, round(art.width * k)), max(1, round(art.height * k))), Image.LANCZOS)
-    yy, xx = np.mgrid[0:H, 0:W] / H
-    g = np.clip(1.1 - np.hypot(xx - .75, yy - .55), 0, 1)[..., None]
-    bg = np.array(BACK[h]) * (.45 + .95 * g)
-    c = Image.fromarray(np.dstack([bg.clip(0, 255), np.full((H, W), 255)]).astype(np.uint8), 'RGBA')
+    c = Image.new('RGBA', (W, H))
     c.alpha_composite(art, ((W - art.width) // 2, (H - art.height) // 2))
-    c.convert('RGB').save(f'{OUT}/icons/{h}_{n}.png')
+    c.save(f'{OUT}/icons/{h}_{n}.png')
 
 
 def with_launcher(im):
@@ -272,7 +270,8 @@ def props():
     for n, p in d.get('props', d).items():
         if not isinstance(p, dict) or 'foot' not in p: continue
         e = dict(foot=p['foot'], blocks=p['blocks'], ground=p.get('ground', 'both'), picture=dict(file=n, at=p['at'])); shutil.copy(f"{path}/{p['file']}", f'{OUT}/props/{n}.png')
-        if p.get('shadow'): shutil.copy(f"{path}/{p['shadow']}", f'{OUT}/props/{n}_shadow.png'); e['shadow'] = dict(file=n + '_shadow', at=p['shadow_at'])
+        if p.get('shadow'):
+            sh = np.asarray(Image.open(f"{path}/{p['shadow']}").convert('L')).astype(float); Image.fromarray(np.dstack([np.full(sh.shape, v) for v in (24, 10, 10)] + [sh * .5]).astype(np.uint8), 'RGBA').save(f'{OUT}/props/{n}_shadow.png'); e['shadow'] = dict(file=n + '_shadow', at=p['shadow_at'])
         a = np.asarray(Image.open(f"{path}/{p['file']}").convert('RGBA'))[..., 3] > 110; strips = []; step = CELL * 2
         for y in range(0, a.shape[0], step):
             c = np.nonzero(a[y:y + step].any(0))[0]
@@ -300,7 +299,11 @@ def main():
     pieces = json.load(open(f'{SRC}/pieces/pieces.json'))
     for i in (1, 2, 3, 4):
         shutil.copy(f'{SRC}/pieces/spire{i}.png', f'{OUT}/effects/'); cat['spires'][str(i)] = pieces[f'spire{i}']
-    cat['props'] = props()
+    cat['props'] = props(); cat['panel'] = {}; os.makedirs(f'{OUT}/panel', exist_ok=True)
+    for h, name in HOUSES.items():
+        cat['panel'][h] = json.load(open(f'{SRC}/panel/{name}/panel.json'))['colors']
+        for f in os.listdir(f'{SRC}/panel/{name}'):
+            if f.endswith('.png'): shutil.copy(f'{SRC}/panel/{name}/{f}', f'{OUT}/panel/{h}_{f}')
     json.dump(cat, open(ROOT + '/game/data/art.json', 'w'), indent=0)
     for k in ('t', 'k'):
         for n, d in cat['units'].items():

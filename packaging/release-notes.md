@@ -1,12 +1,10 @@
-New in 0.8.1: harvesters dig with a moving scoop or drum while they gather spice, and the cranes of the vehicle factories work while a vehicle is built.
+New in 0.9.0:
 
-**Since 0.8.0:** Soldiers walk, aim and look around with new pictures. Vehicles speed up, brake and turn smoothly, recoil when they fire and leave tracks and dust in the sand.
-
-Buildings move: the Fremen wind wheel turns with the wind, radar dishes turn while there is power, cranes swing while a yard builds, chimneys smoke and windows glow.
-
-Your units answer your orders, and an announcer reports what happens. There are five new pieces of desert music.
-
-Settings has two folders for your own files. Music in "My music" (.ogg, .mp3, .wav) is played instead of the game's. Files in "My sounds" (.wav, .ogg, .mp3, .voc) replace sounds and voices by name; the list of names is in the READ ME file there.
+- **Four huge maps**, two of them more than twice the area of the largest one so far: River of Dust, Eight Winds, The Long Road and Twin Landings. They are our own drawings after the kind of layout of Tour of Egypt, Heck Freezes Over, Route 66 and Russian Roulette. The seven earlier maps are all still there.
+- **Things to find in the desert** on every map: a worm skeleton, bones, burnt tanks and harvesters, a crashed carrier, ruins, a fallen statue, old landing fields.
+- **Buildings unfold** when you place them: a container opens, walls swing up, towers slide out.
+- **Building without concrete** is allowed and starts at 80% health; partly paved ground lies in between. The Fremen need no concrete and lose nothing.
+- **New look:** painted explosions, fire and smoke, burning buildings, a side panel in the style of each house, a battle behind the main menu, a sharper radar, better tracks, and mouse pointers that show what a click will do.
 
 This is a free fan project and has no connection to the owners of Dune.
 

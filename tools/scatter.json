@@ -1,1 +1,8 @@
-{"tiles_per_prop": 420, "weights": {}, "places": {}}
+{"tiles_per_prop": 400,
+ "weights": {"worm_bones": 1.1, "ribcage": 1.6, "skull": 2.4, "tank_wreck1": 2.2, "tank_wreck2": 2.2, "harvester_wreck": 1.3, "carrier_wreck": 0.6, "landing_field": 0, "mast": 1.2, "crates": 1.6, "ruin": 1.6, "stone_head": 0.8},
+ "places": {
+  "twin_landings": [["landing_field", 66, 103], ["landing_field", 75, 109], ["landing_field", 114, 76], ["landing_field", 122, 83], ["carrier_wreck", 95, 96], ["mast", 74, 104], ["crates", 73, 111], ["tank_wreck1", 66, 112], ["mast", 113, 84], ["crates", 121, 78], ["tank_wreck2", 128, 79]],
+  "eight_winds": [["worm_bones", 91, 97], ["stone_head", 78, 80], ["landing_field", 51, 50], ["landing_field", 120, 120], ["ruin", 121, 53], ["ruin", 52, 121], ["carrier_wreck", 96, 68]],
+  "river_of_dust": [["stone_head", 69, 63], ["stone_head", 90, 63], ["ruin", 76, 80], ["ruin", 80, 84], ["worm_bones", 77, 111], ["worm_bones", 78, 30], ["carrier_wreck", 88, 110]],
+  "long_road": [["landing_field", 98, 92], ["crates", 105, 96], ["tank_wreck1", 54, 24], ["tank_wreck2", 122, 26], ["harvester_wreck", 65, 93], ["mast", 136, 89], ["tank_wreck1", 24, 130], ["tank_wreck2", 130, 165]]
+ }}

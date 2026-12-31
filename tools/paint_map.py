@@ -58,13 +58,13 @@ def rules(pool):
     rows, build = [''.join(r) for r in t], [''.join('1' if q else '0' for q in r) for r in good]; amount = {}
     from scipy.ndimage import gaussian_filter
     lumps = gaussian_filter(np.random.default_rng(9).normal(size=(SIZE, SIZE)), 1.7); lumps = lumps / lumps.std() * .30 * (not M.get('mirror'))
-    for x0, y0, r0 in M['ember']:
+    for x0, y0, r0 in M['ember'] + M.get('more', []):
         for y in range(SIZE):
             for x in range(SIZE):
                 q = np.hypot(x + .5 - x0, y + .5 - y0) / (r0 + .5 * np.sin(3 * np.arctan2(y + .5 - y0, x + .5 - x0))) * (1 if M.get('mirror') else .78) + lumps[y, x]
                 if q < 1 and rows[y][x] == 's': amount[f'{x},{y}'] = max(amount.get(f'{x},{y}', 0), int(round(22 + 40 * (1 - q))))
     os.makedirs(DATA, exist_ok=True)
-    json.dump(dict(name=NAME, title=M['title'], chunks=CHUNKS, margin=MARGIN, size=SIZE, terrain=rows, build=build, kind=[''.join(r) for r in kind], ember=amount, spires=[list(s) for s in M['spires']], start=M['start'], chunk=CHUNK), open(f'{DATA}/{NAME}.json', 'w'), indent=0)
+    json.dump(dict(name=NAME, title=M['title'], chunks=CHUNKS, margin=MARGIN, size=SIZE, terrain=rows, build=build, kind=[''.join(r) for r in kind], ember=amount, spires=[list(s) for s in M['spires']], start=M.get('yards', M['start']), chunk=CHUNK), open(f'{DATA}/{NAME}.json', 'w'), indent=0)
     return rows, build
 
 

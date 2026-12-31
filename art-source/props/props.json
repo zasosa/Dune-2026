@@ -1,0 +1,397 @@
+{
+ "scale": 0.5,
+ "note": "double size, draw at 0.5; at = the picture's point on the middle of the footprint; blocks = tiles inside the footprint as [x, y], x running down-right, y down-left; shadow like the buildings: white = shadow, strength about 0.5; landing_field is flat ground: draw it under everything",
+ "props": {
+  "worm_bones": {
+   "file": "worm_bones.png",
+   "shadow": "worm_bones_shadow.png",
+   "at": [
+    514.0,
+    258.0
+   ],
+   "shadow_at": [
+    392.0,
+    195.0
+   ],
+   "foot": [
+    6,
+    2
+   ],
+   "blocks": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0
+    ],
+    [
+     2,
+     0
+    ],
+    [
+     3,
+     0
+    ],
+    [
+     4,
+     0
+    ],
+    [
+     5,
+     0
+    ],
+    [
+     1,
+     1
+    ],
+    [
+     2,
+     1
+    ],
+    [
+     3,
+     1
+    ],
+    [
+     4,
+     1
+    ],
+    [
+     5,
+     1
+    ]
+   ],
+   "ground": "sand"
+  },
+  "ribcage": {
+   "file": "ribcage.png",
+   "shadow": "ribcage_shadow.png",
+   "at": [
+    255.0,
+    139.0
+   ],
+   "shadow_at": [
+    167.0,
+    62.0
+   ],
+   "foot": [
+    2,
+    2
+   ],
+   "blocks": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0
+    ],
+    [
+     0,
+     1
+    ],
+    [
+     1,
+     1
+    ]
+   ],
+   "ground": "both"
+  },
+  "skull": {
+   "file": "skull.png",
+   "shadow": "skull_shadow.png",
+   "at": [
+    121.0,
+    120.0
+   ],
+   "shadow_at": [
+    75.0,
+    59.0
+   ],
+   "foot": [
+    1,
+    1
+   ],
+   "blocks": [
+    [
+     0,
+     0
+    ]
+   ],
+   "ground": "both"
+  },
+  "tank_wreck1": {
+   "file": "tank_wreck1.png",
+   "shadow": "tank_wreck1_shadow.png",
+   "at": [
+    126.0,
+    64.0
+   ],
+   "shadow_at": [
+    92.0,
+    43.0
+   ],
+   "foot": [
+    1,
+    1
+   ],
+   "blocks": [
+    [
+     0,
+     0
+    ]
+   ],
+   "ground": "both"
+  },
+  "tank_wreck2": {
+   "file": "tank_wreck2.png",
+   "shadow": "tank_wreck2_shadow.png",
+   "at": [
+    126.0,
+    77.0
+   ],
+   "shadow_at": [
+    92.0,
+    53.0
+   ],
+   "foot": [
+    1,
+    1
+   ],
+   "blocks": [
+    [
+     0,
+     0
+    ]
+   ],
+   "ground": "both"
+  },
+  "harvester_wreck": {
+   "file": "harvester_wreck.png",
+   "shadow": "harvester_wreck_shadow.png",
+   "at": [
+    252.0,
+    165.0
+   ],
+   "shadow_at": [
+    194.0,
+    95.0
+   ],
+   "foot": [
+    2,
+    2
+   ],
+   "blocks": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0
+    ],
+    [
+     0,
+     1
+    ],
+    [
+     1,
+     1
+    ]
+   ],
+   "ground": "both"
+  },
+  "carrier_wreck": {
+   "file": "carrier_wreck.png",
+   "shadow": "carrier_wreck_shadow.png",
+   "at": [
+    445.0,
+    304.0
+   ],
+   "shadow_at": [
+    307.0,
+    169.0
+   ],
+   "foot": [
+    4,
+    3
+   ],
+   "blocks": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0
+    ],
+    [
+     2,
+     0
+    ],
+    [
+     0,
+     1
+    ],
+    [
+     1,
+     1
+    ],
+    [
+     2,
+     1
+    ],
+    [
+     3,
+     1
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     2,
+     2
+    ]
+   ],
+   "ground": "sand"
+  },
+  "landing_field": {
+   "file": "landing_field.png",
+   "shadow": "landing_field_shadow.png",
+   "at": [
+    767.0,
+    374.0
+   ],
+   "shadow_at": [
+    685.0,
+    387.0
+   ],
+   "foot": [
+    6,
+    6
+   ],
+   "blocks": [],
+   "ground": "rock"
+  },
+  "mast": {
+   "file": "mast.png",
+   "shadow": "mast_shadow.png",
+   "at": [
+    256.0,
+    140.0
+   ],
+   "shadow_at": [
+    208.0,
+    112.0
+   ],
+   "foot": [
+    3,
+    1
+   ],
+   "blocks": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0
+    ],
+    [
+     2,
+     0
+    ]
+   ],
+   "ground": "both"
+  },
+  "crates": {
+   "file": "crates.png",
+   "shadow": "crates_shadow.png",
+   "at": [
+    126.0,
+    105.0
+   ],
+   "shadow_at": [
+    100.0,
+    52.0
+   ],
+   "foot": [
+    1,
+    1
+   ],
+   "blocks": [
+    [
+     0,
+     0
+    ]
+   ],
+   "ground": "both"
+  },
+  "ruin": {
+   "file": "ruin.png",
+   "shadow": "ruin_shadow.png",
+   "at": [
+    191.0,
+    205.0
+   ],
+   "shadow_at": [
+    144.0,
+    91.0
+   ],
+   "foot": [
+    2,
+    1
+   ],
+   "blocks": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0
+    ]
+   ],
+   "ground": "rock"
+  },
+  "stone_head": {
+   "file": "stone_head.png",
+   "shadow": "stone_head_shadow.png",
+   "at": [
+    256.0,
+    187.0
+   ],
+   "shadow_at": [
+    151.0,
+    85.0
+   ],
+   "foot": [
+    2,
+    2
+   ],
+   "blocks": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0
+    ],
+    [
+     0,
+     1
+    ],
+    [
+     1,
+     1
+    ]
+   ],
+   "ground": "sand"
+  }
+ }
+}
