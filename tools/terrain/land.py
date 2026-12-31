@@ -9,6 +9,12 @@ FIELD, PAD = 20, 12
 def to_grid(X, Y): return (Y / 32 + X / 64) / 2, (Y / 32 - X / 64) / 2
 
 
+def most(fields, out):
+    """The largest value of many fields, one after the other to save memory."""
+    for q in fields: np.maximum(out, q, out=out)
+    return out
+
+
 class Land:
     def __init__(self, M, grow=.95):
         self.M = M; SIZE = self.size = M['size']; n = (SIZE + 2 * PAD) * FIELD; y, x = np.mgrid[0:n, 0:n].astype(f32) / FIELD - PAD; mir = M.get('mirror'); WILD = 3.2 if mir else 7.5
@@ -55,10 +61,11 @@ class Land:
                 if min(abs((turn - q + np.pi) % (2 * np.pi) - np.pi) for q in mine) < .62: continue
                 at = rim(a, b, turn); mine.append(turn)
                 if fits(at): ramps.append((*at, 5. if k < len(wish) else 4.2))
+        ramps += [(a, b, float(r0)) for a, b, r0 in M.get('gates', [])]
         self.ramps = ramps
-        ramp = np.max([np.clip(1.5 - np.hypot(x - a, y - b) / r0 * 1.15, 0, 1) for a, b, r0 in ramps], 0) if ramps else np.zeros_like(d)
+        ramp = most((np.clip(1.5 - np.hypot(x - a, y - b) / r0 * 1.15, 0, 1).astype(f32) for a, b, r0 in ramps), np.zeros_like(d))
         high = 1 - np.clip(ramp * 1.7, 0, 1); high = high * high * (3 - 2 * high)
-        em = np.max([1 - np.hypot(x - a, y - b) / (r0 + 2.5) for a, b, r0 in M['ember']], 0) if M['ember'] else np.zeros_like(d) - 1
+        em = most(((1 - np.hypot(x - a, y - b) / (r0 + 2.5)).astype(f32) for a, b, r0 in M['ember']), np.zeros_like(d) - 99)
         q = gaussian_filter(r.normal(size=(n, n)).astype(f32), 4.5 * FIELD); q = (q + q.T) / 2 if mir else q; q /= q.std(); ease = lambda a, b, v: (lambda t: t * t * (3 - 2 * t))(np.clip((v - a) / (b - a), 0, 1))
         dune = ease(-.1, .7, q) * ease(.6, 2.6, -d) * ease(.3, 1.8, -m) * (1 - ease(-.05, .25, em)) * (1 - ease(0, .4, ramp))
         q = gaussian_filter(r.normal(size=(n, n)).astype(f32), 1.3 * FIELD); q = (q + q.T) / 2 if mir else q; q /= q.std(); rough = ease(-.2, .5, q) * (small > .05) * ease(.5, .9, d)
@@ -81,6 +88,6 @@ class Land:
             c = CubicSpline(k, p)(t); s = np.r_[0, np.cumsum(np.hypot(*np.diff(c, axis=0).T))]; pts.append(c); val.append(np.c_[s, np.minimum(1, np.minimum(s / 3, (s[-1] - s) / 5)), np.gradient(c, axis=0)])
         z = np.zeros((n, n), f32)
         if not pts: return z + 9, z, z
-        c, w = np.concatenate(pts), np.concatenate(val); dd, i = cKDTree(c).query(np.stack([x, y], -1).reshape(-1, 2), distance_upper_bound=1.2, workers=4); ok = np.isfinite(dd); i = np.where(ok, i, 0); q = w[i]
-        rel = np.stack([x, y], -1).reshape(-1, 2) - c[i]; across = (rel[:, 0] * q[:, 3] - rel[:, 1] * q[:, 2]) / (np.hypot(q[:, 2], q[:, 3]) + 1e-6)
+        c, w = np.concatenate(pts), np.concatenate(val); tree = cKDTree(c); flat = np.stack([x, y], -1).reshape(-1, 2); i = np.concatenate([tree.query(k, distance_upper_bound=1.2, workers=4)[1].astype(np.int32) for k in np.array_split(flat, 24)]); ok = i < len(c); i = np.where(ok, i, 0); w = w.astype(f32); q = w[i]
+        rel = flat - c.astype(f32)[i]; across = (rel[:, 0] * q[:, 3] - rel[:, 1] * q[:, 2]) / (np.hypot(q[:, 2], q[:, 3]) + 1e-6)
         return np.where(ok, across, 9).reshape(n, n).astype(f32), np.where(ok, q[:, 1], 0).reshape(n, n).astype(f32), np.where(ok, q[:, 0] + (rel[:, 0] * q[:, 2] + rel[:, 1] * q[:, 3]) / (np.hypot(q[:, 2], q[:, 3]) + 1e-6), 0).reshape(n, n).astype(f32)

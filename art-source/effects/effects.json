@@ -1,0 +1,200 @@
+{
+ "scale": 0.5,
+ "note": "double size: draw at 0.5; anchor = the point of the frame that goes on the position; facings: frame 0 up the screen, clockwise; add = drawn additively; light = glow on the ground under an explosion, tint and fade it in code",
+ "effects": {
+  "booml": {
+   "sheet": "booml.png",
+   "frame": [
+    320,
+    320
+   ],
+   "columns": 8,
+   "frames": 40,
+   "fps": 20,
+   "anchor": [
+    131.2,
+    262.4
+   ]
+  },
+  "booms": {
+   "sheet": "booms.png",
+   "frame": [
+    160,
+    160
+   ],
+   "columns": 8,
+   "frames": 20,
+   "fps": 20,
+   "anchor": [
+    65.6,
+    131.2
+   ]
+  },
+  "puff": {
+   "sheet": "puff.png",
+   "frame": [
+    96,
+    96
+   ],
+   "columns": 8,
+   "frames": 14,
+   "fps": 16,
+   "anchor": [
+    42.2,
+    48.0
+   ]
+  },
+  "flash": {
+   "sheet": "flash.png",
+   "frame": [
+    112,
+    112
+   ],
+   "columns": 5,
+   "frames": 5,
+   "fps": 24,
+   "anchor": [
+    56.0,
+    56.0
+   ],
+   "add": true
+  },
+  "dust": {
+   "sheet": "dust.png",
+   "frame": [
+    240,
+    168
+   ],
+   "columns": 6,
+   "frames": 24,
+   "fps": 12,
+   "anchor": [
+    108.0,
+    124.3
+   ]
+  },
+  "smoke": {
+   "sheet": "smoke.png",
+   "frame": [
+    176,
+    272
+   ],
+   "columns": 9,
+   "frames": 36,
+   "fps": 14,
+   "anchor": [
+    47.5,
+    244.8
+   ],
+   "loop": true
+  },
+  "fire": {
+   "sheet": "fire.png",
+   "frame": [
+    88,
+    112
+   ],
+   "columns": 8,
+   "frames": 24,
+   "fps": 16,
+   "anchor": [
+    37.0,
+    96.3
+   ],
+   "loop": true
+  },
+  "rocket": {
+   "sheet": "rocket.png",
+   "frame": [
+    72,
+    56
+   ],
+   "columns": 8,
+   "frames": 32,
+   "fps": 0,
+   "anchor": [
+    36.0,
+    28.0
+   ],
+   "facings": 32
+  },
+  "rocket_fire": {
+   "sheet": "rocket_fire.png",
+   "frame": [
+    96,
+    72
+   ],
+   "columns": 8,
+   "frames": 32,
+   "fps": 0,
+   "anchor": [
+    48.0,
+    36.0
+   ],
+   "add": true,
+   "facings": 32
+  },
+  "shell": {
+   "sheet": "shell.png",
+   "frame": [
+    32,
+    28
+   ],
+   "columns": 8,
+   "frames": 32,
+   "fps": 0,
+   "anchor": [
+    16.0,
+    14.0
+   ],
+   "facings": 32
+  },
+  "shell_trail": {
+   "sheet": "shell_trail.png",
+   "frame": [
+    96,
+    64
+   ],
+   "columns": 8,
+   "frames": 32,
+   "fps": 0,
+   "anchor": [
+    48.0,
+    32.0
+   ],
+   "add": true,
+   "facings": 32
+  },
+  "bullet": {
+   "sheet": "bullet.png",
+   "frame": [
+    72,
+    48
+   ],
+   "columns": 8,
+   "frames": 32,
+   "fps": 0,
+   "anchor": [
+    36.0,
+    24.0
+   ],
+   "add": true,
+   "facings": 32
+  },
+  "light": {
+   "sheet": "light.png",
+   "frame": [
+    512,
+    256
+   ],
+   "columns": 1,
+   "frames": 1,
+   "fps": 0,
+   "anchor": [
+    256.0,
+    128.0
+   ],
+   "add": true
+  }
+ }
+}

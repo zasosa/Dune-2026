@@ -162,6 +162,20 @@ func _ready() -> void:
 		s.scale = Vector2(0.5, 0.5)
 		s.offset = -Vector2(d.foot[0], d.foot[1]) * 2.0
 		actors.add_child(s)
+	for p in world.props:
+		var d: Dictionary = Art.all().props[p.name]
+		for part: String in ["shadow", "picture"]:
+			if not d.has(part):
+				continue
+			var s := Sprite2D.new()
+			s.texture = Art.texture("props/" + d[part].file)
+			s.centered = false
+			s.position = p.middle
+			s.scale = Vector2(0.5, 0.5)
+			s.offset = -Vector2(d[part].at[0], d[part].at[1])
+			if part == "shadow" or p.flat:
+				s.z_index = -86 if part == "picture" else -87
+			actors.add_child(s)
 	camera.map_size = world.size
 	camera.side_space = 0.0 if demo else Hud.WIDTH
 	add_child(camera)
@@ -225,10 +239,6 @@ func _process(dt: float) -> void:
 	_smoke -= dt
 	if _smoke <= 0.0:
 		_smoke = 0.35
-		for b in world.buildings:
-			if b.hp < b.max_hp() * 0.5:
-				var at := b.bounds.get_center() + Vector2(randf_range(-0.2, 0.2) * b.bounds.size.x, randf_range(-0.2, 0.1) * b.bounds.size.y)
-				high.add_child(Fx.make("smoke", at, 0.8, 11.0, 14.0))
 		for u in world.units:
 			if u.job == "fill" and u.kind == "harvester":
 				for k in 4:
@@ -291,7 +301,7 @@ func _on_unit_gone(u: Unit) -> void:
 			low.add_child(f)
 		sound.play("infdie", _far(u.pos))
 	else:
-		high.add_child(Fx.make("booml", at - Vector2(0, 26), 0.8))
+		high.add_child(Fx.make("booml", at + Vector2(0, 10), 1.45, randf_range(18.0, 22.0)))
 		low.add_child(Fx.light(at, 420.0, 0.5))
 		scars.burn(u.pos)
 		sound.play("boomlarge", _far(u.pos))
@@ -303,6 +313,10 @@ func _on_building(b: Building) -> void:
 	v.setup(b, self)
 	building_views[b] = v
 	actors.add_child(v)
+	var harm := Damage.new()
+	harm.setup(b)
+	high.add_child(harm)
+	v.tree_exiting.connect(harm.queue_free)
 	if world.time > 0.0:
 		for i in 7:
 			var edge := Vector2(b.cell) + Vector2(randf() * b.def.foot.x, b.def.foot.y)
@@ -322,7 +336,7 @@ func _on_building_gone(b: Building, sold: bool) -> void:
 		return
 	for i in b.def.foot.x * b.def.foot.y + 1:
 		var at := b.bounds.position + Vector2(randf_range(0.15, 0.85), randf_range(0.3, 0.9)) * b.bounds.size
-		var f := Fx.make("booml", at, randf_range(0.7, 1.2), randf_range(13.0, 19.0))
+		var f := Fx.make("booml", at, randf_range(1.3, 2.2), randf_range(14.0, 21.0))
 		high.add_child(f)
 	low.add_child(Fx.light(Iso.to_screen(b.middle()), 900.0, 0.8))
 	scars.wreck(b)
@@ -342,16 +356,16 @@ func _on_fired(from: Vector2, s: Dictionary) -> void:
 		if tip != Vector2.INF:
 			s.shift = Iso.to_screen(s.by.at()) + tip - at       # the shot starts at the barrel's tip
 			at += s.shift
-	high.add_child(Fx.make("flash", at, {"bullet": 0.5, "shell": 1.0, "rocket": 0.8}[s.kind], 26.0))
+	high.add_child(Fx.make("flash", at, {"bullet": 0.55, "shell": 1.15, "rocket": 0.9}[s.kind]))
 	sound.play({"bullet": "shotrifle", "shell": "shotcannon", "rocket": "shotrocket"}[s.kind], _far(from))
 
 
 func _on_landed(s: Dictionary) -> void:
 	var at := Iso.to_screen(s.to) - Vector2(0, 14)
 	if s.kind == "bullet":
-		high.add_child(Fx.make("puff", at + Vector2(randf_range(-8, 8), randf_range(-6, 6)), 0.5, 20.0))
+		high.add_child(Fx.make("puff", at + Vector2(randf_range(-8, 8), randf_range(-6, 6)), 0.6, 24.0))
 	else:
-		high.add_child(Fx.make("booms", at, 0.75 if s.kind == "shell" else 0.95, 20.0))
+		high.add_child(Fx.make("booms", at + Vector2(0, 8), 1.1 if s.kind == "shell" else 1.35))
 		low.add_child(Fx.light(at, 190.0, 0.25))
 		sound.play("boomsmall", _far(s.to))
 		if randf() < 0.3:

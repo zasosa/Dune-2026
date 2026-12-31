@@ -7,13 +7,20 @@ var trail: Node2D
 var _puff := 0.0
 
 
+func _ready() -> void:
+	var shine := Shine.new()
+	shine.shots = self
+	shine.material = Fx.glow()
+	add_child(shine)
+
+
 func _process(dt: float) -> void:
 	_puff -= dt
 	if _puff <= 0.0:
 		_puff = 0.045
 		for s in world.shots:
 			if s.kind == "rocket":
-				trail.add_child(Fx.make("puff", _place(s), 0.55, 14.0))
+				trail.add_child(Fx.make("puff", _place(s), 0.6, 16.0))
 	queue_redraw()
 
 
@@ -26,21 +33,28 @@ static func _place(s: Dictionary) -> Vector2:
 	return p - Vector2(0, up) + s.shift * (1.0 - t)
 
 
+## A sheet with 32 facings; frame 0 points up the screen.
+static func _sheet(on: CanvasItem, title: String, p: Vector2, facing: float) -> void:
+	var d := Art.all().effects[title] as Dictionary
+	var size := Vector2(d.size[0], d.size[1])
+	var n := UnitView.frame_of(facing, 32)
+	@warning_ignore("integer_division")
+	on.draw_texture_rect_region(Art.texture("effects/" + title), Rect2(p - Vector2(d.anchor[0], d.anchor[1]) * d.scale, size * d.scale), Rect2(Vector2(n % int(d.cols), n / int(d.cols)) * size, size))
+
+
 func _draw() -> void:
 	for s in world.shots:
-		var p := _place(s)
-		match s.kind:
-			"bullet":
-				var d := Iso.to_screen(s.to - s.from).normalized()
-				draw_line(p - d * 9.0, p + d * 9.0, Color(1.0, 0.86, 0.5), 2.0)
-			"shell":
-				var d := Iso.to_screen(s.to - s.from).normalized()
-				draw_line(p - d * 16.0, p, Color(1.0, 0.7, 0.3, 0.45), 4.0)
-				draw_circle(p, 3.5, Color(0.12, 0.08, 0.07))
-				draw_circle(p, 2.0, Color(1.0, 0.8, 0.45))
-			"rocket":
-				var a := Art.all().effects["rocket"] as Dictionary
-				var size := Vector2(a.size[0], a.size[1])
-				var n := UnitView.frame_of((s.to - s.from).angle(), 32)
-				@warning_ignore("integer_division")
-				draw_texture_rect_region(Art.texture("effects/rocket"), Rect2(p - size * 0.45, size * 0.9), Rect2(Vector2(n % 8, n / 8) * size, size))
+		if s.kind != "bullet":
+			_sheet(self, s.kind, _place(s), (s.to - s.from).angle())
+
+
+## Fire and tracers shine, so they are drawn on a layer of their own.
+class Shine extends Node2D:
+	var shots: Shots
+
+	func _process(_dt: float) -> void:
+		queue_redraw()
+
+	func _draw() -> void:
+		for s in shots.world.shots:
+			Shots._sheet(self, {"bullet": "bullet", "shell": "shell_trail", "rocket": "rocket_fire"}[s.kind], Shots._place(s), (s.to - s.from).angle())

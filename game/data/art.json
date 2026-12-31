@@ -21009,67 +21009,198 @@
 "effects": {
 "booml": {
 "size": [
-234,
-218
+320,
+320
 ],
 "cols": 8,
-"frames": 20
+"frames": 40,
+"fps": 20,
+"anchor": [
+131.2,
+262.4
+],
+"scale": 0.5,
+"add": false
 },
 "booms": {
 "size": [
-114,
-114
+160,
+160
 ],
 "cols": 8,
-"frames": 14
+"frames": 20,
+"fps": 20,
+"anchor": [
+65.6,
+131.2
+],
+"scale": 0.5,
+"add": false
 },
 "puff": {
 "size": [
-46,
-46
+96,
+96
 ],
 "cols": 8,
-"frames": 8
-},
-"dust": {
-"size": [
-90,
-66
+"frames": 14,
+"fps": 16,
+"anchor": [
+42.2,
+48.0
 ],
-"cols": 8,
-"frames": 10
-},
-"smoke": {
-"size": [
-74,
-114
-],
-"cols": 8,
-"frames": 16
+"scale": 0.5,
+"add": false
 },
 "flash": {
 "size": [
-54,
-54
+112,
+112
 ],
-"cols": 8,
-"frames": 4
+"cols": 5,
+"frames": 5,
+"fps": 24,
+"anchor": [
+56.0,
+56.0
+],
+"scale": 0.5,
+"add": true
 },
-"shell": {
+"dust": {
 "size": [
-18,
-18
+240,
+168
+],
+"cols": 6,
+"frames": 24,
+"fps": 12,
+"anchor": [
+108.0,
+124.3
+],
+"scale": 0.5,
+"add": false
+},
+"smoke": {
+"size": [
+176,
+272
+],
+"cols": 9,
+"frames": 36,
+"fps": 14,
+"anchor": [
+47.5,
+244.8
+],
+"scale": 0.5,
+"add": false
+},
+"fire": {
+"size": [
+88,
+112
 ],
 "cols": 8,
-"frames": 1
+"frames": 24,
+"fps": 16,
+"anchor": [
+37.0,
+96.3
+],
+"scale": 0.5,
+"add": false
 },
 "rocket": {
 "size": [
-50,
-42
+72,
+56
 ],
 "cols": 8,
-"frames": 32
+"frames": 32,
+"fps": 0,
+"anchor": [
+36.0,
+28.0
+],
+"scale": 0.5,
+"add": false
+},
+"rocket_fire": {
+"size": [
+96,
+72
+],
+"cols": 8,
+"frames": 32,
+"fps": 0,
+"anchor": [
+48.0,
+36.0
+],
+"scale": 0.5,
+"add": true
+},
+"shell": {
+"size": [
+32,
+28
+],
+"cols": 8,
+"frames": 32,
+"fps": 0,
+"anchor": [
+16.0,
+14.0
+],
+"scale": 0.5,
+"add": false
+},
+"shell_trail": {
+"size": [
+96,
+64
+],
+"cols": 8,
+"frames": 32,
+"fps": 0,
+"anchor": [
+48.0,
+32.0
+],
+"scale": 0.5,
+"add": true
+},
+"bullet": {
+"size": [
+72,
+48
+],
+"cols": 8,
+"frames": 32,
+"fps": 0,
+"anchor": [
+36.0,
+24.0
+],
+"scale": 0.5,
+"add": true
+},
+"light": {
+"size": [
+512,
+256
+],
+"cols": 1,
+"frames": 1,
+"fps": 0,
+"anchor": [
+256.0,
+128.0
+],
+"scale": 0.5,
+"add": true
 },
 "worm_strike": {
 "size": [
@@ -21170,5 +21301,6 @@
 36,
 218
 ]
-}
+},
+"props": {}
 }

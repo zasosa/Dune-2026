@@ -264,15 +264,33 @@ def concrete():
         icon(Image.fromarray(im, 'RGBA'), h, 'upgrade')
 
 
+def props():
+    """Wrecks and bones on the map: picture, shadow, footprint and the strips the picture covers."""
+    cat, path = {}, f'{SRC}/props'; os.makedirs(f'{OUT}/props', exist_ok=True)
+    if not os.path.exists(path + '/props.json'): return cat
+    d = json.load(open(path + '/props.json'))
+    for n, p in d.get('props', d).items():
+        if not isinstance(p, dict) or 'foot' not in p: continue
+        e = dict(foot=p['foot'], blocks=p['blocks'], ground=p.get('ground', 'both'), picture=dict(file=n, at=p['at'])); shutil.copy(f"{path}/{p['file']}", f'{OUT}/props/{n}.png')
+        if p.get('shadow'): shutil.copy(f"{path}/{p['shadow']}", f'{OUT}/props/{n}_shadow.png'); e['shadow'] = dict(file=n + '_shadow', at=p['shadow_at'])
+        a = np.asarray(Image.open(f"{path}/{p['file']}").convert('RGBA'))[..., 3] > 110; strips = []; step = CELL * 2
+        for y in range(0, a.shape[0], step):
+            c = np.nonzero(a[y:y + step].any(0))[0]
+            if len(c): strips.append([(int(c[0]) - p['at'][0]) / 2, (y - p['at'][1]) / 2, (int(c[-1] - c[0]) + 1) / 2, CELL])
+        e['strips'] = strips; cat[n] = e
+    return cat
+
+
 def main():
     for d in ('buildings', 'units', 'icons', 'effects'): os.makedirs(f'{OUT}/{d}', exist_ok=True)
     concrete()
     with Pool(4) as p:
         b = p.map_async(building, [(h, n) for h in HOUSES for n in BUILDINGS]); u = p.map_async(unit, [(h, n) for h in HOUSES for n in [*VEHICLES, *SOLDIERS]])
         cat = dict(buildings=dict(b.get()), units=dict(u.get()), effects={}, spires={})
-    for n in 'booml booms puff dust smoke flash shell rocket'.split():
-        fr = frames(f'{SRC}/sprites/{n}.png')
-        H, W = fr.shape[1:3]; m = pack(fr, (0, 0, W, H), 8, f'{OUT}/effects/{n}.png'); del m['corner']; m['frames'] = len(fr); cat['effects'][n] = m
+    e = json.load(open(f'{SRC}/effects/effects.json'))
+    for n, d in e['effects'].items():
+        shutil.copy(f"{SRC}/effects/{d['sheet']}", f'{OUT}/effects/{n}.png')
+        cat['effects'][n] = dict(size=d['frame'], cols=d['columns'], frames=d['frames'], fps=d['fps'], anchor=d['anchor'], scale=e['scale'], add=d.get('add', False))
     s = json.load(open(f'{SRC}/smoke/smoke.json')); shutil.copy(f'{SRC}/smoke/smoke.png', f'{OUT}/anim/smoke.png')
     cat['smoke'] = dict(size=s['frame'], cols=s['columns'], frames=s['frames'], fps=s['fps'], anchor=s['anchor'])
     w = json.load(open(f'{SRC}/worm/worm.json')); (fw, fh), (ax, ay) = w['frame'], w['anchor']
@@ -282,6 +300,7 @@ def main():
     pieces = json.load(open(f'{SRC}/pieces/pieces.json'))
     for i in (1, 2, 3, 4):
         shutil.copy(f'{SRC}/pieces/spire{i}.png', f'{OUT}/effects/'); cat['spires'][str(i)] = pieces[f'spire{i}']
+    cat['props'] = props()
     json.dump(cat, open(ROOT + '/game/data/art.json', 'w'), indent=0)
     for k in ('t', 'k'):
         for n, d in cat['units'].items():

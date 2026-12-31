@@ -29,6 +29,8 @@ var terrain: PackedStringArray
 var ember := {}                       ## tile -> amount left
 var ember_changed := {}               ## tiles the view should redraw
 var spires := {}
+var props: Array[Dictionary] = []      ## wrecks and bones: name, cell, flat, strips and bounds of the picture
+var wreckage := {}                     ## tiles that a wreck closes
 var sides: Array[Side] = []
 var units: Array[Unit] = []
 var buildings: Array[Building] = []
@@ -70,6 +72,8 @@ func setup(map_data: Dictionary, houses: Array, start_credits: float, seed_value
 			if not cells.has(c):
 				cells.append(c)
 			nav.close(cells)
+	for p: Array in map.get("props", []):
+		_add_prop(p[0], Vector2i(int(p[1]), int(p[2])))
 	for i in houses.size():
 		var side := Side.new()
 		side.index = i
@@ -89,6 +93,30 @@ func setup(map_data: Dictionary, houses: Array, start_credits: float, seed_value
 				add_unit(k, side, spot)
 	if worms_on:
 		_wake_worms()
+
+
+func _add_prop(title: String, cell: Vector2i) -> void:
+	var d: Dictionary = Art.all().props[title]
+	var middle := Iso.to_screen(Vector2(cell) + Vector2(d.foot[0], d.foot[1]) / 2.0)
+	var flat: bool = d.blocks.is_empty()
+	var strips: Array[Rect2] = []
+	for s: Array in d.strips:
+		strips.append(Rect2(middle + Vector2(s[0], s[1]), Vector2(s[2], s[3])))
+	props.append({"name": title, "cell": cell, "middle": middle, "flat": flat, "strips": strips, "bounds": Art.bounds(strips)})
+	if flat:
+		return
+	var tiles: Array[Vector2i] = []
+	for t: Array in d.blocks:
+		tiles.append(cell + Vector2i(int(t[0]), int(t[1])))
+	for c in tiles:
+		wreckage[c] = true
+		ember.erase(c)
+	for nav: Nav in navs.values():
+		var cells := nav.tiles_touching(strips, props[-1].bounds)
+		for c in tiles:
+			if not cells.has(c):
+				cells.append(c)
+		nav.close(cells)
 
 
 ## One worm on a small map, two on a large one. The first shows up when the bases stand.
@@ -115,7 +143,7 @@ func _wake_worms() -> void:
 
 
 func on_sand(c: Vector2i) -> bool:
-	return terrain[c.y][c.x] == "s" and not spires.has(c)
+	return terrain[c.y][c.x] == "s" and not spires.has(c) and not wreckage.has(c)
 
 
 func swallow(u: Unit) -> void:
@@ -652,6 +680,8 @@ func why_not(kind: String, side: Side, cell: Vector2i, thorough := true, reach :
 				return "Build on solid rock"
 			if spires.has(c):
 				return "A rock needle is in the way"
+			if wreckage.has(c):
+				return "A wreck is in the way"
 	var me := Rect2i(cell, foot)
 	var near := false
 	for b in buildings:
@@ -675,6 +705,9 @@ func why_not(kind: String, side: Side, cell: Vector2i, thorough := true, reach :
 	for c: Vector2i in spires:
 		if _hits(spire_rect(c), strips):
 			return "A rock needle is in the way"
+	for p in props:
+		if not p.flat and p.bounds.intersects(bounds) and _strips_touch(strips, p.strips):
+			return "A wreck is in the way"
 	if not thorough:
 		return ""
 	var problem := _access_problem(kind, side, strips, bounds, me)
@@ -708,6 +741,8 @@ func _why_no_slab(kind: String, side: Side, cell: Vector2i) -> String:
 				return "Concrete needs solid rock"
 			if spires.has(c):
 				return "A rock needle is in the way"
+			if wreckage.has(c):
+				return "A wreck is in the way"
 			if taken.has(c):
 				return "%s is in the way" % taken[c].def.name
 			if concrete.has(c) and concrete[c] != side:

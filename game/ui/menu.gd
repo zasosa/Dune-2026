@@ -6,7 +6,7 @@ signal chosen(house: String, opponents: int, level: String, map_name: String, wo
 
 const FIRST := "twin_plateaus"
 const MAP := "six_citadels"                ## shown behind the menu
-const MAPS := ["twin_plateaus", "crimson_rift", "governors_valley", "six_citadels", "long_erg", "burial_ring", "throne_basin"]
+const MAPS := ["twin_plateaus", "crimson_rift", "governors_valley", "six_citadels", "long_erg", "burial_ring", "throne_basin", "river_of_dust", "eight_winds", "long_road", "twin_landings"]
 var sound: Sound
 var stage: Game
 var home := Vector2.ZERO
