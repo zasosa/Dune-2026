@@ -1,0 +1,820 @@
+{
+ "format": 1,
+ "status": "used by the game; keep in step with knowledge-base/unit-balance/units.json and the balance sheet",
+ "sheet": "https://claude.ai/artifact/WCgt2rU9VUWqCqE2A9cDSN",
+ "units_of": {
+  "speed": "tiles per second",
+  "reach": "tiles",
+  "sight": "tiles",
+  "time": "seconds",
+  "reload": "seconds",
+  "turn": "radians per second"
+ },
+ "armor_classes": [
+  "foot",
+  "light",
+  "heavy",
+  "building"
+ ],
+ "effect": {
+  "bullet": {
+   "foot": 1.0,
+   "light": 0.6,
+   "heavy": 0.25,
+   "building": 0.2
+  },
+  "shell": {
+   "foot": 0.45,
+   "light": 1.0,
+   "heavy": 1.0,
+   "building": 0.8
+  },
+  "rocket": {
+   "foot": 0.3,
+   "light": 1.0,
+   "heavy": 1.25,
+   "building": 0.9
+  },
+  "siege": {
+   "foot": 0.5,
+   "light": 0.7,
+   "heavy": 0.6,
+   "building": 1.5
+  },
+  "sonic": {
+   "foot": 0.7,
+   "light": 1.0,
+   "heavy": 0.8,
+   "building": 0.7
+  },
+  "plasma": {
+   "foot": 0.65,
+   "light": 0.8,
+   "heavy": 1.0,
+   "building": 0.9
+  },
+  "gas": {
+   "foot": 0.0,
+   "light": 0.0,
+   "heavy": 0.0,
+   "building": 0.0
+  },
+  "charge": {
+   "foot": 0.0,
+   "light": 0.0,
+   "heavy": 0.0,
+   "building": 1.0
+  }
+ },
+ "houses": {
+  "i": {
+   "rifleman": {
+    "name": "Light Infantry",
+    "role": "Line infantry",
+    "text": "Cheap soldier. Good against other soldiers.",
+    "cost": 60,
+    "time": 4.0,
+    "hp": 60,
+    "armor": "foot",
+    "speed": 1.35,
+    "weapon": "bullet",
+    "damage": 7,
+    "reload": 0.9,
+    "reach": 3.2,
+    "sight": 6.0,
+    "from": "barracks",
+    "needs": [
+     "barracks"
+    ],
+    "foot": true,
+    "turret": false,
+    "turn": 14.0,
+    "pull": 9.0,
+    "traits": {},
+    "art": "existing"
+   },
+   "rocketeer": {
+    "name": "Rocket Trooper",
+    "role": "Anti-vehicle infantry",
+    "text": "Slow soldier with a rocket tube. Good against vehicles.",
+    "cost": 100,
+    "time": 6.0,
+    "hp": 70,
+    "armor": "foot",
+    "speed": 1.15,
+    "weapon": "rocket",
+    "damage": 22,
+    "reload": 2.6,
+    "reach": 4.6,
+    "sight": 6.5,
+    "from": "barracks",
+    "needs": [
+     "barracks"
+    ],
+    "foot": true,
+    "turret": false,
+    "turn": 14.0,
+    "pull": 9.0,
+    "traits": {},
+    "art": "existing",
+    "brake": 12.0
+   },
+   "buggy": {
+    "name": "Trike",
+    "role": "Scout and raider",
+    "text": "Fast three-wheeler with twin guns. Scouts and hunts soldiers.",
+    "cost": 150,
+    "time": 7.0,
+    "hp": 160,
+    "armor": "light",
+    "speed": 3.5,
+    "weapon": "bullet",
+    "damage": 9,
+    "reload": 0.55,
+    "reach": 3.6,
+    "sight": 7.0,
+    "from": "works",
+    "needs": [
+     "works"
+    ],
+    "foot": false,
+    "turret": false,
+    "turn": 6.0,
+    "pull": 6.0,
+    "traits": {},
+    "art": "existing"
+   },
+   "tank": {
+    "name": "Battle Tank",
+    "role": "Main vehicle",
+    "text": "The backbone of an army. Turns its gun while driving.",
+    "cost": 300,
+    "time": 11.0,
+    "hp": 320,
+    "armor": "heavy",
+    "speed": 2.0,
+    "weapon": "shell",
+    "damage": 32,
+    "reload": 1.9,
+    "reach": 4.6,
+    "sight": 6.5,
+    "from": "works",
+    "needs": [
+     "works"
+    ],
+    "foot": false,
+    "turret": true,
+    "turn": 3.6,
+    "pull": 4.0,
+    "traits": {},
+    "art": "existing"
+   },
+   "launcher": {
+    "name": "Rocket Launcher",
+    "role": "Siege",
+    "text": "Long range against buildings. Weak up close.",
+    "cost": 450,
+    "time": 14.0,
+    "hp": 160,
+    "armor": "light",
+    "speed": 1.8,
+    "weapon": "siege",
+    "damage": 60,
+    "reload": 4.2,
+    "reach": 8.5,
+    "sight": 8.5,
+    "from": "works",
+    "needs": [
+     "works",
+     "radar"
+    ],
+    "foot": false,
+    "turret": true,
+    "turn": 3.2,
+    "pull": 3.2,
+    "traits": {},
+    "art": "existing"
+   },
+   "sonic_tank": {
+    "name": "Sonic Tank",
+    "role": "House special",
+    "text": "A wave of sound hits everything in a line, also your own units at half strength.",
+    "cost": 600,
+    "time": 20.0,
+    "hp": 320,
+    "armor": "heavy",
+    "speed": 1.8,
+    "weapon": "sonic",
+    "damage": 72,
+    "reload": 2.6,
+    "reach": 6.5,
+    "sight": 8.0,
+    "from": "works",
+    "needs": [
+     "works",
+     "radar"
+    ],
+    "foot": false,
+    "turret": false,
+    "turn": 3.6,
+    "pull": 4.0,
+    "traits": {
+     "line_width": 0.5,
+     "friendly_share": 0.5
+    },
+    "art": "new"
+   },
+   "harvester": {
+    "name": "Harvester",
+    "role": "Economy",
+    "text": "Gathers spice on its own. A full load is worth 700 credits.",
+    "cost": 300,
+    "time": 13.0,
+    "hp": 500,
+    "armor": "heavy",
+    "speed": 2.4,
+    "weapon": "",
+    "damage": 0,
+    "reload": 0.0,
+    "reach": 0.0,
+    "sight": 0.0,
+    "from": "works",
+    "needs": [
+     "works",
+     "refinery"
+    ],
+    "foot": false,
+    "turret": false,
+    "turn": 2.8,
+    "pull": 3.2,
+    "traits": {},
+    "art": "existing"
+   }
+  },
+  "k": {
+   "rifleman": {
+    "name": "Light Infantry",
+    "role": "Line infantry",
+    "text": "Cheap soldier. Good against other soldiers.",
+    "cost": 60,
+    "time": 4.0,
+    "hp": 60,
+    "armor": "foot",
+    "speed": 1.35,
+    "weapon": "bullet",
+    "damage": 7,
+    "reload": 0.9,
+    "reach": 3.2,
+    "sight": 6.0,
+    "from": "barracks",
+    "needs": [
+     "barracks"
+    ],
+    "foot": true,
+    "turret": false,
+    "turn": 14.0,
+    "pull": 9.0,
+    "traits": {},
+    "art": "existing"
+   },
+   "rocketeer": {
+    "name": "Heavy Trooper",
+    "role": "Anti-vehicle infantry",
+    "text": "Armoured soldier with a rocket tube. Slow, but hard to kill.",
+    "cost": 110,
+    "time": 6.5,
+    "hp": 90,
+    "armor": "foot",
+    "speed": 1.0,
+    "weapon": "rocket",
+    "damage": 22,
+    "reload": 2.6,
+    "reach": 4.6,
+    "sight": 6.5,
+    "from": "barracks",
+    "needs": [
+     "barracks"
+    ],
+    "foot": true,
+    "turret": false,
+    "turn": 14.0,
+    "pull": 9.0,
+    "traits": {},
+    "art": "existing",
+    "brake": 12.0
+   },
+   "buggy": {
+    "name": "Quad",
+    "role": "Scout and raider",
+    "text": "Heavy four-wheeler. Slower than other scouts, but it can take fire.",
+    "cost": 200,
+    "time": 8.5,
+    "hp": 195,
+    "armor": "light",
+    "speed": 2.8,
+    "weapon": "bullet",
+    "damage": 11,
+    "reload": 0.55,
+    "reach": 3.6,
+    "sight": 7.0,
+    "from": "works",
+    "needs": [
+     "works"
+    ],
+    "foot": false,
+    "turret": false,
+    "turn": 6.0,
+    "pull": 6.0,
+    "traits": {},
+    "art": "existing"
+   },
+   "tank": {
+    "name": "Assault Tank",
+    "role": "Main vehicle",
+    "text": "Thick plates and a big gun. Slow.",
+    "cost": 340,
+    "time": 12.5,
+    "hp": 425,
+    "armor": "heavy",
+    "speed": 1.7,
+    "weapon": "shell",
+    "damage": 32,
+    "reload": 2.1,
+    "reach": 4.6,
+    "sight": 6.5,
+    "from": "works",
+    "needs": [
+     "works"
+    ],
+    "foot": false,
+    "turret": true,
+    "turn": 3.6,
+    "pull": 4.0,
+    "traits": {},
+    "art": "existing"
+   },
+   "launcher": {
+    "name": "Rocket Launcher",
+    "role": "Siege",
+    "text": "Long range against buildings. Weak up close.",
+    "cost": 450,
+    "time": 14.0,
+    "hp": 160,
+    "armor": "light",
+    "speed": 1.8,
+    "weapon": "siege",
+    "damage": 60,
+    "reload": 4.2,
+    "reach": 8.5,
+    "sight": 8.5,
+    "from": "works",
+    "needs": [
+     "works",
+     "radar"
+    ],
+    "foot": false,
+    "turret": true,
+    "turn": 3.2,
+    "pull": 3.2,
+    "traits": {},
+    "art": "existing"
+   },
+   "devastator": {
+    "name": "Devastator",
+    "role": "House special",
+    "text": "The heaviest machine on Arrakis. It blows up when destroyed and hurts everyone close by.",
+    "cost": 800,
+    "time": 27.0,
+    "hp": 1000,
+    "armor": "heavy",
+    "speed": 1.2,
+    "weapon": "plasma",
+    "damage": 80,
+    "reload": 2.6,
+    "reach": 5.0,
+    "sight": 6.5,
+    "from": "works",
+    "needs": [
+     "works",
+     "radar"
+    ],
+    "foot": false,
+    "turret": false,
+    "turn": 1.8,
+    "pull": 4.0,
+    "traits": {
+     "blast_damage": 120,
+     "blast_radius": 1.6,
+     "gas_share": 0.4
+    },
+    "art": "new"
+   },
+   "harvester": {
+    "name": "Harvester",
+    "role": "Economy",
+    "text": "Gathers spice on its own. A full load is worth 700 credits.",
+    "cost": 300,
+    "time": 13.0,
+    "hp": 500,
+    "armor": "heavy",
+    "speed": 2.4,
+    "weapon": "",
+    "damage": 0,
+    "reload": 0.0,
+    "reach": 0.0,
+    "sight": 0.0,
+    "from": "works",
+    "needs": [
+     "works",
+     "refinery"
+    ],
+    "foot": false,
+    "turret": false,
+    "turn": 2.8,
+    "pull": 3.2,
+    "traits": {},
+    "art": "existing"
+   }
+  },
+  "v": {
+   "rifleman": {
+    "name": "Light Infantry",
+    "role": "Line infantry",
+    "text": "Cheap soldier. Good against other soldiers.",
+    "cost": 60,
+    "time": 4.0,
+    "hp": 60,
+    "armor": "foot",
+    "speed": 1.35,
+    "weapon": "bullet",
+    "damage": 7,
+    "reload": 0.9,
+    "reach": 3.2,
+    "sight": 6.0,
+    "from": "barracks",
+    "needs": [
+     "barracks"
+    ],
+    "foot": true,
+    "turret": false,
+    "turn": 14.0,
+    "pull": 9.0,
+    "traits": {},
+    "art": "existing"
+   },
+   "rocketeer": {
+    "name": "Rocket Trooper",
+    "role": "Anti-vehicle infantry",
+    "text": "Slow soldier with a rocket tube. Good against vehicles.",
+    "cost": 100,
+    "time": 6.0,
+    "hp": 70,
+    "armor": "foot",
+    "speed": 1.15,
+    "weapon": "rocket",
+    "damage": 22,
+    "reload": 2.6,
+    "reach": 4.6,
+    "sight": 6.5,
+    "from": "barracks",
+    "needs": [
+     "barracks"
+    ],
+    "foot": true,
+    "turret": false,
+    "turn": 14.0,
+    "pull": 9.0,
+    "traits": {},
+    "art": "existing",
+    "brake": 12.0
+   },
+   "buggy": {
+    "name": "Raider",
+    "role": "Scout and raider",
+    "text": "The fastest thing on wheels. Thin skin.",
+    "cost": 150,
+    "time": 7.0,
+    "hp": 140,
+    "armor": "light",
+    "speed": 4.2,
+    "weapon": "bullet",
+    "damage": 9,
+    "reload": 0.55,
+    "reach": 3.6,
+    "sight": 7.0,
+    "from": "works",
+    "needs": [
+     "works"
+    ],
+    "foot": false,
+    "turret": false,
+    "turn": 6.0,
+    "pull": 6.0,
+    "traits": {},
+    "art": "existing"
+   },
+   "tank": {
+    "name": "Light Tank",
+    "role": "Main vehicle",
+    "text": "Quick tank with a fast gun and thin plates.",
+    "cost": 300,
+    "time": 11.0,
+    "hp": 280,
+    "armor": "heavy",
+    "speed": 2.3,
+    "weapon": "shell",
+    "damage": 32,
+    "reload": 1.6,
+    "reach": 4.6,
+    "sight": 6.5,
+    "from": "works",
+    "needs": [
+     "works"
+    ],
+    "foot": false,
+    "turret": true,
+    "turn": 3.6,
+    "pull": 4.0,
+    "traits": {},
+    "art": "existing"
+   },
+   "saboteur": {
+    "name": "Saboteur",
+    "role": "Siege",
+    "text": "Runs into an enemy building and blows himself up in it. No use against units.",
+    "cost": 250,
+    "time": 12.0,
+    "hp": 60,
+    "armor": "foot",
+    "speed": 2.2,
+    "weapon": "charge",
+    "damage": 1000,
+    "reload": 0.0,
+    "reach": 0.6,
+    "sight": 6.0,
+    "from": "barracks",
+    "needs": [
+     "barracks",
+     "radar"
+    ],
+    "foot": true,
+    "turret": false,
+    "turn": 14.0,
+    "pull": 9.0,
+    "traits": {
+     "single_use": true
+    },
+    "art": "new"
+   },
+   "deviator": {
+    "name": "Deviator",
+    "role": "House special",
+    "text": "Its gas turns an enemy vehicle to your side for a while. No effect on soldiers, harvesters and buildings.",
+    "cost": 750,
+    "time": 24.0,
+    "hp": 200,
+    "armor": "light",
+    "speed": 2.0,
+    "weapon": "gas",
+    "damage": 0,
+    "reload": 8.0,
+    "reach": 6.0,
+    "sight": 8.0,
+    "from": "works",
+    "needs": [
+     "works",
+     "radar"
+    ],
+    "foot": false,
+    "turret": false,
+    "turn": 3.6,
+    "pull": 4.0,
+    "traits": {
+     "convert_seconds": 12,
+     "immune_seconds": 8
+    },
+    "art": "new"
+   },
+   "harvester": {
+    "name": "Harvester",
+    "role": "Economy",
+    "text": "Gathers spice on its own. A full load is worth 700 credits.",
+    "cost": 300,
+    "time": 13.0,
+    "hp": 500,
+    "armor": "heavy",
+    "speed": 2.4,
+    "weapon": "",
+    "damage": 0,
+    "reload": 0.0,
+    "reach": 0.0,
+    "sight": 0.0,
+    "from": "works",
+    "needs": [
+     "works",
+     "refinery"
+    ],
+    "foot": false,
+    "turret": false,
+    "turn": 2.8,
+    "pull": 3.2,
+    "traits": {},
+    "art": "existing"
+   }
+  },
+  "t": {
+   "rifleman": {
+    "name": "Fremen Warrior",
+    "role": "Line infantry",
+    "text": "Desert fighter with rifle and knife. Dearer and tougher than other infantry.",
+    "cost": 75,
+    "time": 5.0,
+    "hp": 78,
+    "armor": "foot",
+    "speed": 1.6,
+    "weapon": "bullet",
+    "damage": 9,
+    "reload": 0.9,
+    "reach": 3.2,
+    "sight": 6.0,
+    "from": "barracks",
+    "needs": [
+     "barracks"
+    ],
+    "foot": true,
+    "turret": false,
+    "turn": 14.0,
+    "pull": 9.0,
+    "traits": {},
+    "art": "existing"
+   },
+   "fedaykin": {
+    "name": "Fedaykin",
+    "role": "Anti-vehicle infantry",
+    "text": "Commando with a rocket tube. Enemies only see him up close or after he fires.",
+    "cost": 150,
+    "time": 8.5,
+    "hp": 70,
+    "armor": "foot",
+    "speed": 1.5,
+    "weapon": "rocket",
+    "damage": 28,
+    "reload": 2.6,
+    "reach": 5.0,
+    "sight": 7.0,
+    "from": "barracks",
+    "needs": [
+     "barracks"
+    ],
+    "foot": true,
+    "turret": false,
+    "turn": 14.0,
+    "pull": 9.0,
+    "traits": {
+     "hidden_beyond": 4.0,
+     "revealed_seconds": 3.0
+    },
+    "art": "new"
+   },
+   "buggy": {
+    "name": "Sand Buggy",
+    "role": "Scout and raider",
+    "text": "Light frame, big wheels. Loses no speed on sand.",
+    "cost": 150,
+    "time": 7.0,
+    "hp": 150,
+    "armor": "light",
+    "speed": 3.5,
+    "weapon": "bullet",
+    "damage": 9,
+    "reload": 0.55,
+    "reach": 3.6,
+    "sight": 7.0,
+    "from": "works",
+    "needs": [
+     "works"
+    ],
+    "foot": false,
+    "turret": false,
+    "turn": 6.0,
+    "pull": 6.0,
+    "traits": {
+     "sand_factor": 1.0
+    },
+    "art": "existing"
+   },
+   "rocket_buggy": {
+    "name": "Rocket Buggy",
+    "role": "Main vehicle",
+    "text": "Light buggy with a rocket rack. Strikes tanks from range and gets away.",
+    "cost": 225,
+    "time": 9.0,
+    "hp": 190,
+    "armor": "light",
+    "speed": 3.0,
+    "weapon": "rocket",
+    "damage": 32,
+    "reload": 2.3,
+    "reach": 5.4,
+    "sight": 7.0,
+    "from": "works",
+    "needs": [
+     "works"
+    ],
+    "foot": false,
+    "turret": true,
+    "turn": 6.0,
+    "pull": 6.0,
+    "traits": {
+     "sand_factor": 1.0
+    },
+    "art": "new"
+   },
+   "sand_crawler": {
+    "name": "Sand Crawler",
+    "role": "Siege",
+    "text": "Slow carrier with a heavy mortar. Outranges defences, helpless up close.",
+    "cost": 450,
+    "time": 14.0,
+    "hp": 220,
+    "armor": "light",
+    "speed": 1.5,
+    "weapon": "siege",
+    "damage": 62,
+    "reload": 4.4,
+    "reach": 8.5,
+    "sight": 8.5,
+    "from": "works",
+    "needs": [
+     "works",
+     "radar"
+    ],
+    "foot": false,
+    "turret": false,
+    "turn": 2.4,
+    "pull": 4.0,
+    "traits": {
+     "sand_factor": 1.0
+    },
+    "art": "new"
+   },
+   "thumper": {
+    "name": "Thumper",
+    "role": "House special",
+    "text": "Plants a thumper in the sand. The nearest sandworm comes and swallows what is there, friend or foe.",
+    "cost": 200,
+    "time": 12.0,
+    "hp": 60,
+    "armor": "foot",
+    "speed": 1.6,
+    "weapon": "",
+    "damage": 0,
+    "reload": 0.0,
+    "reach": 0.0,
+    "sight": 6.0,
+    "from": "barracks",
+    "needs": [
+     "barracks",
+     "radar"
+    ],
+    "foot": true,
+    "turret": false,
+    "turn": 14.0,
+    "pull": 9.0,
+    "traits": {
+     "calls_worm": true,
+     "thump_seconds": 25,
+     "hears_from": 40,
+     "limit": 1
+    },
+    "art": "new"
+   },
+   "harvester": {
+    "name": "Harvester",
+    "role": "Economy",
+    "text": "Gathers spice on its own. A full load is worth 700 credits.",
+    "cost": 300,
+    "time": 13.0,
+    "hp": 500,
+    "armor": "heavy",
+    "speed": 2.4,
+    "weapon": "",
+    "damage": 0,
+    "reload": 0.0,
+    "reach": 0.0,
+    "sight": 0.0,
+    "from": "works",
+    "needs": [
+     "works",
+     "refinery"
+    ],
+    "foot": false,
+    "turret": false,
+    "turn": 2.8,
+    "pull": 3.2,
+    "traits": {},
+    "art": "existing"
+   }
+  }
+ }
+}

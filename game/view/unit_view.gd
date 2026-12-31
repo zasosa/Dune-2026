@@ -2,6 +2,7 @@ class_name UnitView
 extends Node2D
 
 var unit: Unit
+var player: Side                      ## who looks at the screen
 var art: Dictionary
 var look := {}                        ## sheet name -> texture, size, offset, columns
 var shake := 0.0
@@ -23,7 +24,7 @@ func setup(u: Unit) -> void:
 	art = Art.unit(u.side.house, u.kind)
 	for part: String in art.sheets:
 		var s: Dictionary = art.sheets[part]
-		look[part] = [Art.texture("units/%s_%s_%s" % [u.side.house, u.kind, part]), Vector2(s.size[0], s.size[1]), Vector2(s.offset[0], s.offset[1]), int(s.cols), float(s.get("zoom", 1))]
+		look[part] = [Art.texture("units/%s_%s" % [Art.unit_file(u.side.house, u.kind), part]), Vector2(s.size[0], s.size[1]), Vector2(s.offset[0], s.offset[1]), int(s.cols), float(s.get("zoom", 1))]
 	steps = int(art.get("facings", 8 if u.def.foot else 32))
 	hull = u.facing
 	gun = u.aim
@@ -39,11 +40,25 @@ func sink() -> void:
 	t.tween_callback(queue_free)
 
 
+## Hidden soldiers are not drawn for the enemy, and only faintly for their owner. Gas leaves a green shine.
+func _show(dt: float) -> void:
+	var clear := 1.0
+	if unit.hides() and player:
+		clear = 0.55 if unit.side == player else (1.0 if unit.seen_by.has(player) else 0.0)
+	modulate.a = move_toward(modulate.a, clear, dt * 3.0)
+	visible = modulate.a > 0.01
+	var tint := Color.WHITE
+	if unit.gassed > 0.0 and (unit.gassed > 3.0 or fmod(unit.gassed, 0.5) > 0.25):     # flickers when it wears off
+		tint = Color(0.72, 1.12, 0.6)
+	self_modulate = self_modulate.lerp(tint, 1.0 - exp(-dt / 0.12))
+
+
 func _process(dt: float) -> void:
+	_show(dt)
 	position = Iso.to_screen(unit.at())
 	var soft := 1.0 - exp(-dt / 0.07)
 	var to := unit.facing
-	if not look.has("turret") and not unit.def.foot and unit.parked() and unit.def.damage > 0:
+	if not look.has("turret") and not unit.def.foot and unit.parked() and unit.armed():
 		to = unit.aim
 	hull = lerp_angle(hull, to, soft)
 	rest = rest + dt if unit.parked() and unit.target == null else 0.0
@@ -122,6 +137,8 @@ func muzzle() -> Vector2:
 
 ## Drawn by the common shadow layer, so shadows never add up.
 func draw_shadow(on: CanvasItem) -> void:
+	if modulate.a < 0.4:
+		return
 	on.draw_set_transform(position)
 	if unit.def.foot:
 		_part(on, "body_shadow", _soldier_frame())

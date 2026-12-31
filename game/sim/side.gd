@@ -22,7 +22,7 @@ func low_power() -> bool:
 
 
 func line_of(kind: String) -> String:
-	return "yard" if Catalog.by_yard(kind) else Catalog.UNITS[kind].from
+	return "yard" if Catalog.by_yard(kind) else Catalog.info(kind, house).from
 
 
 func count(kind: String) -> int:

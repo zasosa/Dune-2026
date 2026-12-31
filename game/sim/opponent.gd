@@ -3,6 +3,19 @@ extends RefCounted
 ## The computer player. It follows the same rules, prices and placement limits as the human.
 
 const PLAN := ["power", "refinery", "barracks", "power", "works", "refinery", "radar", "power", "rocket_post", "rocket_post", "power", "barracks", "rocket_post", "rocket_post"]
+## What each house orders, drawn at random; a kind named twice comes twice as often.
+const VEHICLES := {
+	"i": ["tank", "tank", "tank", "buggy", "launcher", "sonic_tank"],
+	"k": ["tank", "tank", "tank", "buggy", "launcher", "devastator"],
+	"v": ["tank", "tank", "tank", "buggy", "deviator"],
+	"t": ["rocket_buggy", "rocket_buggy", "rocket_buggy", "buggy", "sand_crawler"],
+}
+const SOLDIERS := {
+	"i": ["rifleman", "rifleman", "rocketeer"],
+	"k": ["rifleman", "rifleman", "rocketeer"],
+	"v": ["rifleman", "rifleman", "rocketeer", "rifleman", "rocketeer", "saboteur"],
+	"t": ["rifleman", "rifleman", "fedaykin", "rifleman", "fedaykin", "thumper"],
+}
 const LEVELS := {
 	"easy": {title = "Easy", speed = 0.6, income = 0.8, wary = false, first = 420.0, gap = 200.0, wave = 4, grow = 1},
 	"normal": {title = "Normal", speed = 0.85, income = 1.0, wary = true, first = 300.0, gap = 150.0, wave = 6, grow = 2},
@@ -60,6 +73,7 @@ func step(dt: float) -> void:
 				world.to_rock(w.prey)
 	_train()
 	_fight()
+	_thump()
 	for b in world.buildings:
 		if b.side == side and b.hp < b.max_hp() * 0.6 and side.credits > 500:
 			b.repairing = true
@@ -232,16 +246,41 @@ func _train() -> void:
 		if harvesters < 2 * _count("refinery") and _count("refinery") > 0:
 			world.start(side, "harvester")
 		elif mine.size() < 34 and not saving:
-			world.start(side, ["tank", "tank", "buggy", "tank", "launcher"][world.rng.randi() % 5])
+			world.start(side, _pick(VEHICLES))
 	if side.lines["barracks"].size() < 1 and mine.size() < 30 and side.credits > 250 and not saving:
-		world.start(side, ["rifleman", "rifleman", "rocketeer"][world.rng.randi() % 3])
+		var kind := _pick(SOLDIERS)
+		if kind != "thumper" or (level.wary and side.count(kind) == 0 and not mine.any(func(u): return u.kind == kind)):
+			world.start(side, kind)
+
+
+func _pick(from: Dictionary) -> String:
+	var list: Array = from[side.house]
+	return list[world.rng.randi() % list.size()]
+
+
+## Carries a thumper to where an enemy harvester works and plants it there.
+func _thump() -> void:
+	for u: Unit in world.units.filter(func(u): return u.side == side and u.def.traits.has("calls_worm") and u.planted <= 0.0):
+		var prey: Unit = null
+		for o in world.units:
+			if o.side != side and o.kind == "harvester" and o.job in ["go", "fill"] and world.on_sand(o.cell) and (prey == null or o.pos.distance_to(u.pos) < prey.pos.distance_to(u.pos)):
+				prey = o
+		if prey == null:
+			continue
+		if prey.pos.distance_to(u.pos) < 4.0:
+			if not u.parked():
+				world.order_stop([u] as Array[Unit])
+			elif world.plant(u) != "":            # rock underfoot, or another one beats: a little further on
+				world.order_move([u] as Array[Unit], prey.cell)
+		elif u.parked() or Vector2(u.goal).distance_to(prey.pos) > 6.0:
+			world.order_move([u] as Array[Unit], prey.cell)
 
 
 func _fight() -> void:
 	var idle: Array[Unit] = []
 	var army := 0
 	for u in world.units:
-		if u.side == side and u.def.damage > 0:
+		if u.side == side and u.armed():
 			army += 1
 			if u.order == Unit.Order.IDLE:
 				idle.append(u)

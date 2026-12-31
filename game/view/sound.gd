@@ -9,7 +9,7 @@ const SOUNDS := "user://sounds"
 const KINDS := ["ogg", "mp3", "wav", "voc"]
 const PIECES := {"menu": ["music_theme"], "game": ["music_erg", "music_iron", "music_spice", "music_raid"]}
 const HOUSES := {"i": "atreides", "k": "harkonnen", "v": "ordos", "t": "fremen"}
-const EFFECTS := ["shotrifle", "shotcannon", "shotrocket", "boomsmall", "boomlarge", "infdie", "buildingslam", "creditup", "creditdown", "menuclick", "ackselect", "ackmove", "wormsign", "wormroar", "wind"]
+const EFFECTS := ["shotrifle", "shotcannon", "shotrocket", "shotsonic", "shotplasma", "shotgas", "gas", "thump", "boomsmall", "boomlarge", "infdie", "buildingslam", "creditup", "creditdown", "menuclick", "ackselect", "ackmove", "wormsign", "wormroar", "wind"]
 const REPLIES := ["soldier_select", "soldier_move", "soldier_attack", "vehicle_select", "vehicle_move", "vehicle_attack", "harvester_select", "harvester_move", "harvester_gather"]
 const REPORTS := ["built", "upgraded", "unit_ready", "harvester_ready", "base_attacked", "harvester_attacked", "unit_lost", "building_lost", "enemy_building", "enemy_beaten", "wormsign", "swallowed", "low_power", "no_credits", "won", "lost"]
 

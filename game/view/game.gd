@@ -45,6 +45,8 @@ var _low := false
 var _broke := false
 var _last_click := -9.0
 var _last_group := [-1, -9.0]
+const FLASH := {"bullet": 0.55, "shell": 1.15, "rocket": 0.9, "siege": 1.3, "plasma": 1.3, "gas": 0.8}
+const BANG := {"bullet": "shotrifle", "shell": "shotcannon", "rocket": "shotrocket", "siege": "shotrocket", "plasma": "shotplasma", "sonic": "shotsonic", "gas": "shotgas"}
 
 
 func configure(house: String, enemies: Array, level_name: String, map_id: String, with_worms := true) -> void:
@@ -122,6 +124,8 @@ func _ready() -> void:
 	world.worms_on = worms
 	world.setup(map, houses, 2500.0, randi(), start_places(map, houses.size()))
 	me = world.sides[0]
+	for v: UnitView in unit_views.values():
+		v.player = me
 	me.human = true
 	for s in world.enemies_of(me):
 		var rival := Opponent.new()
@@ -150,6 +154,10 @@ func _ready() -> void:
 		actors.add_child(v)
 		worm_views.append(v)
 	world.wormsign.connect(_on_wormsign)
+	world.turned.connect(_on_turned)
+	world.thumped.connect(func(u: Unit):
+		sound.play("thump", _far(u.pos))
+		low.add_child(Fx.ring(Iso.to_screen(u.pos), 150.0, 1.1)))
 	world.worm_strikes.connect(func(w: Worm): sound.play("wormroar", _far(w.pos)))
 	wind.setup(world, camera)
 	add_child(wind)
@@ -207,7 +215,9 @@ func _set_up_demo() -> void:
 		if Catalog.paves(me.house):
 			world._pave(me, World.core_of(kind, at))
 		world.add_building(kind, me, at).age = 60.0
-	for kind: String in ["tank", "tank", "launcher", "buggy", "rifleman", "rifleman", "rocketeer"]:
+	for kind: String in Catalog.units(me.house):
+		if kind in ["harvester", "thumper", "saboteur"]:
+			continue
 		var cell := world.free_cell(kind, world.buildings[0].door + Vector2i(1, 4))
 		if cell.x >= 0:
 			world.add_unit(kind, me, cell)
@@ -228,7 +238,7 @@ func _process(dt: float) -> void:
 	ground.show_area(camera.area())
 	_wait_for_site(dt)
 	_watch_base()
-	selected = selected.filter(func(u): return u.alive)
+	selected = selected.filter(func(u): return u.alive and u.side == me)
 	if chosen and not chosen.alive:
 		chosen = null
 	if placing != "" and (me.lines["yard"].is_empty() or not me.lines["yard"][0].ready):
@@ -255,6 +265,7 @@ func _far(p: Vector2) -> float:
 
 func _on_unit(u: Unit) -> void:
 	var v := UnitView.new()
+	v.player = me
 	v.setup(u)
 	unit_views[u] = v
 	actors.add_child(v)
@@ -264,6 +275,10 @@ func _on_unit(u: Unit) -> void:
 
 func _on_wormsign(w: Worm, prey: Unit) -> void:
 	sound.play("wormsign", _far(w.pos))
+	if prey.planted > 0.0:
+		if prey.side == me:
+			hud.say("A worm follows your thumper. Get your own units off the sand", 6.0)
+		return
 	if prey.side == me:
 		hud.say("Wormsign! Get your %s onto rock" % prey.def.name, 6.0, true)
 		sound.play("wormsign", 0.15, 2.0)
@@ -272,9 +287,26 @@ func _on_wormsign(w: Worm, prey: Unit) -> void:
 		hud.radar.ping_age = 0.0
 
 
+func _on_turned(u: Unit) -> void:
+	var at := Iso.to_screen(u.shown)
+	high.add_child(Fx.ring(at - Vector2(0, 14), 90.0, 0.7, Color(0.55, 1.0, 0.35)))
+	if u.side == me and u.owner != me:
+		hud.say("%s under your command for %d seconds" % [u.def.name, roundi(u.gassed)], 4.0)
+	elif u.side == me:
+		hud.say("%s is yours again" % u.def.name, 3.0)
+
+
 func _on_unit_gone(u: Unit) -> void:
 	var v: UnitView = unit_views[u]
 	unit_views.erase(u)
+	if u.def.traits.has("calls_worm") and u.planted <= 0.0 and u.hp > 0.0 and not u.swallowed:       # it has run down
+		v.sink()
+		return
+	if u.def.weapon == "charge" and u.hp > 0.0:         # went off in a building
+		high.add_child(Fx.make("booml", Iso.to_screen(u.shown) - Vector2(0, 20), 1.5, 18.0))
+		sound.play("boomlarge", _far(u.pos))
+		v.queue_free()
+		return
 	if u.swallowed:
 		v.sink()
 		return
@@ -301,8 +333,18 @@ func _on_unit_gone(u: Unit) -> void:
 			low.add_child(f)
 		sound.play("infdie", _far(u.pos))
 	else:
-		high.add_child(Fx.make("booml", at + Vector2(0, 10), 1.45, randf_range(18.0, 22.0)))
-		low.add_child(Fx.light(at, 420.0, 0.5))
+		if u.def.traits.has("blast_radius"):
+			var wide: float = u.def.traits.blast_radius
+			if Art.all().effects.has("devastator_blast"):
+				high.add_child(Fx.make("devastator_blast", at + Vector2(0, 10)))
+			else:
+				for i in 7:
+					high.add_child(Fx.make("booml", at + Iso.to_screen(Vector2.from_angle(TAU * i / 6.0) * wide * 0.6 * minf(i, 1.0)), 1.9, randf_range(12.0, 18.0)))
+			low.add_child(Fx.light(at, 900.0, 0.9))
+			low.add_child(Fx.ring(at, wide * 181.0, 0.5, Color(1.0, 0.75, 0.4)))
+		else:
+			high.add_child(Fx.make("booml", at + Vector2(0, 10), 1.45, randf_range(18.0, 22.0)))
+			low.add_child(Fx.light(at, 420.0, 0.5))
 		scars.burn(u.pos)
 		sound.play("boomlarge", _far(u.pos))
 	v.queue_free()
@@ -364,16 +406,33 @@ func _on_fired(from: Vector2, s: Dictionary) -> void:
 		if tip != Vector2.INF:
 			s.shift = Iso.to_screen(s.by.at()) + tip - at       # the shot starts at the barrel's tip
 			at += s.shift
-	high.add_child(Fx.make("flash", at, {"bullet": 0.55, "shell": 1.15, "rocket": 0.9}[s.kind]))
-	sound.play({"bullet": "shotrifle", "shell": "shotcannon", "rocket": "shotrocket"}[s.kind], _far(from))
+	if FLASH.has(s.kind):
+		high.add_child(Fx.make("flash", at, FLASH[s.kind]))
+	sound.play(BANG[s.kind], _far(from))
 
 
 func _on_landed(s: Dictionary) -> void:
 	var at := Iso.to_screen(s.to) - Vector2(0, 14)
+	if s.kind == "sonic":
+		return
+	if s.kind == "gas":
+		if Art.all().effects.has("gas_cloud"):
+			high.add_child(Fx.make("gas_cloud", at + Vector2(0, 8)))
+		else:
+			for i in 7:
+				dust.puff(at + Vector2(randf_range(-30, 30), randf_range(-14, 18)), Vector2(randf_range(-14, 14), randf_range(-24, -6)), randf_range(40, 70), 1.6, Color(0.5, 0.95, 0.3))
+		sound.play("gas", _far(s.to))
+		return
+	if s.kind == "plasma" and Art.all().effects.has("plasma_hit"):
+		high.add_child(Fx.make("plasma_hit", at + Vector2(0, 8)))
+		low.add_child(Fx.light(at, 260.0, 0.35))
+		sound.play("boomsmall", _far(s.to))
+		scars.hit(s.to)
+		return
 	if s.kind == "bullet":
 		high.add_child(Fx.make("puff", at + Vector2(randf_range(-8, 8), randf_range(-6, 6)), 0.6, 24.0))
 	else:
-		high.add_child(Fx.make("booms", at + Vector2(0, 8), 1.1 if s.kind == "shell" else 1.35))
+		high.add_child(Fx.make("booms", at + Vector2(0, 8), {"shell": 1.1, "siege": 1.8, "plasma": 1.7}.get(s.kind, 1.35)))
 		low.add_child(Fx.light(at, 190.0, 0.25))
 		sound.play("boomsmall", _far(s.to))
 		if randf() < 0.3:
@@ -412,6 +471,8 @@ func _under(p: Vector2) -> RefCounted:
 	var best: RefCounted = null
 	var best_d := INF
 	for u in world.units:
+		if not world.seen(u, me):
+			continue
 		var b := Art.unit_box(u.kind)
 		var r := Rect2(b.position + Iso.to_screen(u.shown), b.size)
 		if r.has_point(p) and r.get_center().distance_to(p) < best_d:
@@ -472,23 +533,34 @@ func _key(e: InputEventKey) -> void:
 				if b.side == me:
 					camera.look_at_tile(b.middle())
 					break
+		KEY_D:
+			_plant(selected.filter(func(u): return u.def.traits.has("calls_worm")))
 		KEY_F:
-			select(world.units.filter(func(u): return u.side == me and u.def.damage > 0))
+			select(world.units.filter(func(u): return u.side == me and u.armed()))
 	if e.keycode >= KEY_1 and e.keycode <= KEY_9:
 		var n := e.keycode - KEY_0
 		if e.is_command_or_control_pressed():
 			groups[n] = selected.duplicate()
 			hud.say("Group %d set" % n)
 		elif groups.has(n):
-			select(groups[n].filter(func(u): return u.alive))
+			select(groups[n].filter(func(u): return u.alive and u.side == me))
 			var now := Time.get_ticks_msec() / 1000.0
 			if _last_group[0] == n and now - _last_group[1] < 0.4 and not selected.is_empty():
 				camera.look_at_tile(selected[0].pos)
 			_last_group = [n, now]
 
 
+func _plant(list: Array) -> void:
+	for u: Unit in list:
+		var why := world.plant(u)
+		if why != "":
+			hud.say(why, 2.5, true)
+			return
+		_answer("move")
+
+
 func army() -> Array[Unit]:
-	return selected.filter(func(u): return u.def.damage > 0)
+	return selected.filter(func(u): return u.armed())
 
 
 func select(list: Array) -> void:
@@ -533,7 +605,7 @@ func _finish_drag(add: bool) -> void:
 		_click(add)
 		return
 	var found := world.units.filter(func(u): return u.side == me and r.intersects(Rect2(Iso.to_screen(u.pos) - Vector2(12, 22), Vector2(24, 26))))
-	var fighters := found.filter(func(u): return u.def.damage > 0)
+	var fighters := found.filter(func(u): return u.armed())
 	if not fighters.is_empty():
 		found = fighters
 	if add:
@@ -549,7 +621,9 @@ func _click(add: bool) -> void:
 	var twice := now - _last_click < 0.35
 	_last_click = now
 	if what is Unit and what.side == me:
-		if twice:
+		if not add and selected.size() == 1 and selected[0] == what and what.def.traits.has("calls_worm") and what.planted <= 0.0:
+			_plant([what])
+		elif twice:
 			var a := camera.area()
 			select(world.units.filter(func(u): return u.side == me and u.kind == what.kind and a.has_point(Iso.to_screen(u.pos))))
 		elif add:
@@ -593,7 +667,7 @@ func order_at(p: Vector2) -> void:
 		act = "attack"
 		world.order_attack(selected, what)
 		marks.pulse(Iso.to_screen(what.middle()), Color(1, 0.3, 0.2))
-		var others := selected.filter(func(u): return u.def.damage <= 0)
+		var others := selected.filter(func(u): return not u.armed())
 		if not others.is_empty() and army().is_empty():
 			world.order_move(others, tile)
 	elif what is Building and what.kind == "refinery" and what.side == me and selected.any(func(u): return u.cargo > 0):
@@ -642,7 +716,7 @@ func _pointer() -> String:
 	if placing != "" or selected.is_empty():
 		return "arrow"
 	if hovered and hovered.side != me:
-		return "arrow" if army().is_empty() else "attack"
+		return "attack" if army().any(func(u): return World.can_hit(u.def, hovered)) else "arrow"
 	if hovered is Building and hovered.kind == "refinery" and selected.any(func(u): return u.cargo > 0):
 		return "gather"
 	if hovered:

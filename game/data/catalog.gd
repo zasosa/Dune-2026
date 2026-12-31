@@ -1,5 +1,7 @@
 class_name Catalog
 ## Every building, unit and house in one place. Menus read names and prices only from here.
+## The units differ from house to house. Their numbers, and how weapons work on armour, come from units.json,
+## which is kept in step with the project's balance sheet.
 ## Prices and power follow Dune II, building health and the concrete rules follow the project's concrete spec,
 ## slab prices follow Dune 2000. The house names are those of Dune, as the
 ## project's owner asked; the art, the texts and the other names are Sunrift's own.
@@ -16,8 +18,8 @@ const BUILDINGS := {
 	"yard": {name = "Construction Yard", text = "Puts up all other buildings.", cost = 0, time = 0.0, hp = 3000, power = 0, foot = Vector2i(3, 3), needs = []},
 	"power": {name = "Power Plant", text = "Makes 100 power, less when damaged. Without power, work slows down and radar and rocket posts stop.", cost = 300, time = 9.0, hp = 800, power = 100, foot = Vector2i(2, 2), needs = ["yard"]},
 	"refinery": {name = "Spice Refinery", text = "Turns spice into credits. Comes with one harvester.", cost = 400, time = 14.0, hp = 1600, power = -30, foot = Vector2i(3, 3), needs = ["power"], exit_rows = 1},
-	"barracks": {name = "Barracks", text = "Trains riflemen and rocket troopers.", cost = 300, time = 11.0, hp = 1100, power = -10, foot = Vector2i(2, 2), needs = ["power"]},
-	"works": {name = "Vehicle Works", text = "Builds buggies, tanks, launchers and harvesters.", cost = 600, time = 16.0, hp = 1800, power = -20, foot = Vector2i(3, 3), needs = ["refinery"], exit_rows = 1},
+	"barracks": {name = "Barracks", text = "Trains soldiers.", cost = 300, time = 11.0, hp = 1100, power = -10, foot = Vector2i(2, 2), needs = ["power"]},
+	"works": {name = "Vehicle Works", text = "Builds vehicles and harvesters.", cost = 600, time = 16.0, hp = 1800, power = -20, foot = Vector2i(3, 3), needs = ["refinery"], exit_rows = 1},
 	"radar": {name = "Radar Post", text = "Shows the battle map while there is enough power.", cost = 400, time = 13.0, hp = 1100, power = -30, foot = Vector2i(2, 2), needs = ["refinery"]},
 	"rocket_post": {name = "Rocket Post", text = "Fires rockets at enemies in range. Needs power.", cost = 250, time = 10.0, hp = 600, power = -25, foot = Vector2i(1, 1), needs = ["radar"], damage = 34, reload = 2.6, reach = 7.5, shot = "rocket"},
 }
@@ -32,22 +34,10 @@ const SLABS := {
 const NO_CONCRETE := ["t"]                   ## the Fremen build straight on rock at full health
 const YARD_HP := {"t": 3200}
 
-const UNITS := {
-	"rifleman": {name = "Rifleman", text = "Cheap soldier. Good against other soldiers.", cost = 60, time = 4.0, hp = 60, speed = 1.35, turn = 14.0, pull = 9.0, damage = 7, reload = 0.9, reach = 3.2, sight = 6.0, shot = "bullet", from = "barracks", needs = ["barracks"], foot = true, turret = false, brake = 12.0},
-	"rocketeer": {name = "Rocket Trooper", text = "Slow soldier with a rocket tube. Good against vehicles.", cost = 100, time = 6.0, hp = 70, speed = 1.15, turn = 14.0, pull = 9.0, damage = 22, reload = 2.6, reach = 4.6, sight = 6.5, shot = "rocket", from = "barracks", needs = ["barracks"], foot = true, turret = false, brake = 12.0},
-	"buggy": {name = "Raid Buggy", text = "Fast and light. Good for scouting and hunting soldiers.", cost = 150, time = 7.0, hp = 150, speed = 3.5, turn = 6.0, pull = 6.0, damage = 9, reload = 0.55, reach = 3.6, sight = 7.0, shot = "bullet", from = "works", needs = ["works"], foot = false, turret = false},
-	"tank": {name = "Battle Tank", text = "The backbone of an army. Turns its gun while driving.", cost = 300, time = 11.0, hp = 320, speed = 2.0, turn = 3.6, damage = 32, reload = 1.9, reach = 4.6, sight = 6.5, shot = "shell", from = "works", needs = ["works"], foot = false, turret = true},
-	"launcher": {name = "Rocket Launcher", text = "Long range against buildings. Weak up close.", cost = 450, time = 14.0, hp = 160, speed = 1.8, turn = 3.2, pull = 3.2, damage = 60, reload = 4.2, reach = 8.5, sight = 8.5, shot = "rocket", from = "works", needs = ["works", "radar"], foot = false, turret = true},
-	"harvester": {name = "Harvester", text = "Gathers spice on its own. A full load is worth 700 credits.", cost = 300, time = 13.0, hp = 500, speed = 2.4, turn = 2.8, pull = 3.2, damage = 0, reload = 0.0, reach = 0.0, sight = 0.0, shot = "", from = "works", needs = ["works", "refinery"], foot = false, turret = false},
-}
-
 const BUILD_MENU := ["power", "refinery", "barracks", "works", "radar", "rocket_post"]
 const SLAB_MENU := ["slab1", "slab2", "slab3", "upgrade"]
-const UNIT_MENU := ["rifleman", "rocketeer", "buggy", "tank", "launcher", "harvester"]
 
-## How much of the damage arrives: soldiers, vehicles, buildings.
 const BARE_HEALTH := 0.8               ## share of health a building starts with on ground without concrete
-const EFFECT := {"bullet": [1.0, 0.5, 0.25], "shell": [0.45, 1.0, 0.9], "rocket": [0.5, 1.1, 1.0]}
 
 const FULL_LOAD := 100.0
 const CREDITS_PER_EMBER := 7
@@ -55,8 +45,40 @@ const FILL_PER_SECOND := 5.0
 const UNLOAD_PER_SECOND := 16.0
 
 
-static func info(kind: String) -> Dictionary:
-	return BUILDINGS[kind] if BUILDINGS.has(kind) else (SLABS[kind] if SLABS.has(kind) else UNITS[kind])
+static var _sheet := {}
+
+
+static func sheet() -> Dictionary:
+	if _sheet.is_empty():
+		_sheet = JSON.parse_string(FileAccess.get_file_as_string("res://data/units.json"))
+		for house: String in _sheet.houses:
+			for kind: String in _sheet.houses[house]:
+				_sheet.houses[house][kind].shot = _sheet.houses[house][kind].weapon
+	return _sheet
+
+
+## All units of a house in the order of the menu.
+static func units(house: String) -> Dictionary:
+	return sheet().houses[house]
+
+
+static func is_unit(kind: String) -> bool:
+	return sheet().houses.values().any(func(u): return u.has(kind))
+
+
+## The vehicle that most of a house's army consists of, and the soldiers it starts with.
+static func main_vehicle(house: String) -> String:
+	return "tank" if units(house).has("tank") else "rocket_buggy"
+
+
+## How much of a weapon's damage arrives. armor: foot, light, heavy or building.
+static func effect(weapon: String, armor: String) -> float:
+	return sheet().effect[weapon][armor]
+
+
+## Units need the house, everything else is the same for all.
+static func info(kind: String, house := "") -> Dictionary:
+	return BUILDINGS[kind] if BUILDINGS.has(kind) else (SLABS[kind] if SLABS.has(kind) else units(house)[kind])
 
 
 ## Work of the Construction Yard: buildings, concrete and its upgrade.
@@ -72,5 +94,5 @@ static func full_health(house: String, kind: String) -> float:
 	return YARD_HP.get(house, BUILDINGS[kind].hp) if kind == "yard" else BUILDINGS[kind].hp
 
 
-static func title(kind: String) -> String:
-	return info(kind).name
+static func title(kind: String, house := "") -> String:
+	return info(kind, house).name

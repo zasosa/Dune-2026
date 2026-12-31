@@ -4,7 +4,7 @@ extends Node2D
 
 const LAST := 22.0                     ## seconds
 const STEP := 0.15                     ## tiles between two points
-const WIDE := {"buggy": 0.15, "tank": 0.17, "launcher": 0.16, "harvester": 0.2}
+const WIDE := {"buggy": 0.15, "tank": 0.17, "launcher": 0.16, "harvester": 0.2, "sonic_tank": 0.17, "devastator": 0.2, "deviator": 0.16, "rocket_buggy": 0.15, "sand_crawler": 0.18}
 const RUT := 4.2                       ## half the width of a rut on the screen
 
 var game: Game

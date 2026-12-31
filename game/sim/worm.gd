@@ -18,6 +18,7 @@ var clock := 0.0                       ## seconds left in AWAY, seconds gone in 
 var prey: Unit
 var path: Array[Vector2i] = []
 var eaten := 0
+var bait: Unit                         ## the thumper it follows
 var _listen := 0.0
 var _warned := {}
 
@@ -65,6 +66,8 @@ func step(dt: float) -> void:
 func hears(u: Unit) -> float:
 	if not world.on_sand(u.cell):
 		return 0.0
+	if u.planted > 0.0:
+		return u.def.traits.hears_from
 	if u.def.foot:
 		return 5.0 if u.moving() else 2.0
 	return 14.0 if u.moving() or u.job == "fill" else 7.0
@@ -86,8 +89,51 @@ func _appear() -> void:
 func _leave() -> void:
 	state = State.AWAY
 	prey = null
+	bait = null
 	path.clear()
 	clock = world.rng.randf_range(50.0, 90.0)
+
+
+## A thumper beats: the worm comes, from wherever it is.
+func call_to(thumper: Unit) -> bool:
+	if state == State.STRIKE:
+		return false
+	if state == State.AWAY:
+		var far: float = thumper.def.traits.hears_from
+		var found := false
+		for i in 60:
+			var c := world.worm_sand[world.rng.randi() % world.worm_sand.size()]
+			var d := Vector2(c).distance_to(thumper.pos)
+			if d > 12.0 and d < far * 0.7:
+				pos = Iso.center(c)
+				if _can_reach(thumper):
+					found = true
+					break
+		if not found:
+			return false
+	elif not _can_reach(thumper):
+		return false
+	bait = thumper
+	prey = thumper
+	state = State.HUNT
+	clock = 40.0
+	_listen = 0.0
+	path.clear()
+	world.wormsign.emit(self, prey)
+	return true
+
+
+## Whoever drives close to the thumper is swallowed instead of it.
+func _choose_near_bait() -> void:
+	prey = bait
+	var best := pos.distance_to(bait.pos)
+	for u in world.units:
+		if u != bait and u.pos.distance_to(bait.pos) < 5.0 and world.on_sand(u.cell) and u.pos.distance_to(pos) < best and _can_reach(u):
+			best = u.pos.distance_to(pos)
+			prey = u
+	if prey != bait and world.time > _warned.get(prey.id, 0.0):
+		_warned[prey.id] = world.time + 15.0
+		world.wormsign.emit(self, prey)
 
 
 func _wander() -> void:
@@ -124,6 +170,10 @@ func _can_reach(u: Unit) -> bool:
 
 func _hunt(dt: float) -> void:
 	clock -= dt
+	if bait and not bait.alive:
+		bait = null
+	if bait and (not prey.alive or not world.on_sand(prey.cell)):
+		prey = bait
 	if not prey.alive or not world.on_sand(prey.cell) or clock <= 0.0:
 		prey = null
 		state = State.ROAM
@@ -139,6 +189,8 @@ func _hunt(dt: float) -> void:
 	_listen -= dt
 	if _listen <= 0.0:
 		_listen = 0.4
+		if bait:
+			_choose_near_bait()
 		path = _way(prey.cell)
 		if path.is_empty() and prey.pos.distance_to(pos) > 1.6:
 			clock -= 5.0

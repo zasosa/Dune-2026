@@ -57,6 +57,23 @@ static func light(at: Vector2, wide: float, life := 0.35) -> Sprite2D:
 	return s
 
 
+## A ring that spreads over the ground.
+static func ring(at: Vector2, wide: float, life: float, color := Color(1.0, 0.9, 0.7)) -> Node2D:
+	var n := Node2D.new()
+	n.position = at
+	var born := Time.get_ticks_msec()
+	n.draw.connect(func():
+		var t := clampf((Time.get_ticks_msec() - born) / 1000.0 / life, 0.0, 1.0)
+		var p := PackedVector2Array()
+		for i in 41:
+			p.append(Vector2(cos(TAU * i / 40.0), sin(TAU * i / 40.0) * 0.5) * wide * 0.5 * (0.1 + 0.9 * sqrt(t)))
+		n.draw_polyline(p, Color(color, 0.55 * (1.0 - t)), 5.0 * (1.0 - t) + 1.0, true))
+	n.ready.connect(func():
+		n.get_tree().process_frame.connect(n.queue_redraw)
+		n.get_tree().create_timer(life, false).timeout.connect(n.queue_free))
+	return n
+
+
 func _process(dt: float) -> void:
 	age += dt
 	position.y -= rise * dt

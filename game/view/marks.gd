@@ -23,6 +23,8 @@ func _process(dt: float) -> void:
 
 func _draw() -> void:
 	for u in game.world.units:
+		if not game.world.seen(u, game.me):
+			continue
 		if game.selected.has(u) or game.hovered == u or u.hp < u.max_hp() * 0.99:
 			var b := Art.unit_box(u.kind)
 			var w := 30.0 if u.def.foot else 52.0
@@ -30,6 +32,10 @@ func _draw() -> void:
 			_bar(at, w, u.hp / u.max_hp())
 			if u.kind == "harvester" and u.side == game.me:
 				_bar(at + Vector2(0, 6), w, u.cargo / Catalog.FULL_LOAD, Color(1.0, 0.6, 0.15))
+		if u.planted > 0.0 and u.side == game.me:
+			_bar(Iso.to_screen(u.at()) + Vector2(-15, Art.unit_box(u.kind).position.y - 1), 30.0, u.planted / u.def.traits.thump_seconds, Color(0.4, 0.8, 1.0))
+		if u.gassed > 0.0 and (u.side == game.me or u.owner == game.me):
+			_bar(Iso.to_screen(u.at()) + Vector2(-26, Art.unit_box(u.kind).position.y - 1), 52.0, u.gassed / 12.0, Color(0.55, 1.0, 0.35))
 	for b in game.world.buildings:
 		var on := game.chosen == b or game.hovered == b
 		if on or b.hp < b.max_hp() * 0.99 or b.repairing:

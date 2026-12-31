@@ -5,7 +5,12 @@ enum Order { IDLE, MOVE, ATTACK, HUNT, HARVEST }
 
 var id := 0
 var kind := ""
-var side: Side
+var side: Side                       ## whom it obeys
+var owner: Side                      ## who built it; differs from side while it is under gas
+var gassed := 0.0                    ## seconds until it returns to its owner
+var immune := 0.0                    ## seconds in which gas does nothing
+var planted := 0.0                   ## seconds a thumper goes on beating
+var seen_by := {}                    ## sides that have someone close enough to see a hidden soldier
 var def: Dictionary
 var pos := Vector2.ZERO              ## where it stands, in tiles
 var shown := Vector2.ZERO            ## where it is drawn: follows pos a moment later, which rounds off corners
@@ -53,6 +58,19 @@ func max_hp() -> float:
 
 func moving() -> bool:
 	return next != cell
+
+
+func armed() -> bool:
+	return def.weapon != ""
+
+
+func trait_of(what: String, without: float) -> float:
+	return def.traits.get(what, without)
+
+
+## Hidden from everyone who is not close, until it fires.
+func hides() -> bool:
+	return def.traits.has("hidden_beyond") and fired > def.traits.revealed_seconds
 
 
 func parked() -> bool:

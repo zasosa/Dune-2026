@@ -108,7 +108,7 @@ static func controls_help() -> Control:
 	g.columns = 2
 	g.add_theme_constant_override("h_separation", 26)
 	g.add_theme_constant_override("v_separation", 5)
-	for row in [["Left click or drag", "Select"], ["Right click", "Move, attack or harvest (Ctrl + click works too)"], ["A, then click", "Drive there and fight on the way"], ["S", "Stop"], ["F", "Select the whole army"], ["Ctrl or Cmd + 1 to 9", "Save a group, press the number to call it"], ["Double click", "Select all units of that kind on screen"], ["Arrow keys, screen edge, two fingers", "Move the view"], ["Mouse wheel or pinch", "Zoom"], ["H", "Back to your base"], ["Right click in the build menu", "Cancel and get the money back"], ["Esc", "Menu"]]:
+	for row in [["Left click or drag", "Select"], ["Right click", "Move, attack or harvest (Ctrl + click works too)"], ["A, then click", "Drive there and fight on the way"], ["S", "Stop"], ["F", "Select the whole army"], ["D, or click it again", "Plant a Fremen thumper"], ["Ctrl or Cmd + 1 to 9", "Save a group, press the number to call it"], ["Double click", "Select all units of that kind on screen"], ["Arrow keys, screen edge, two fingers", "Move the view"], ["Mouse wheel or pinch", "Zoom"], ["H", "Back to your base"], ["Right click in the build menu", "Cancel and get the money back"], ["Esc", "Menu"]]:
 		g.add_child(label(row[0], 21, GOLD))
 		g.add_child(label(row[1], 21))
 	return g

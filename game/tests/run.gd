@@ -10,7 +10,7 @@ var map: Dictionary
 func _initialize() -> void:
 	map = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/twin_plateaus.json"))
 	var only := OS.get_cmdline_user_args()
-	for name in ["names", "concrete", "crossing", "placement", "economy", "crowded", "production", "battle", "worms", "large"]:
+	for name in ["names", "concrete", "crossing", "placement", "economy", "crowded", "production", "battle", "worms", "units", "large"]:
 		if only.is_empty() or name in only:
 			var t := Time.get_ticks_msec()
 			var problem: String = call("test_" + name)
@@ -19,9 +19,9 @@ func _initialize() -> void:
 	quit(failed)
 
 
-func world(seed_value := 1, credits := 2000.0) -> World:
+func world(seed_value := 1, credits := 2000.0, houses := ["i", "k"]) -> World:
 	var w := World.new()
-	w.setup(map, ["t", "k"], credits, seed_value)
+	w.setup(map, houses, credits, seed_value)
 	return w
 
 
@@ -62,7 +62,7 @@ static func _image(path: String) -> Image:
 
 ## Compares the pictures themselves, two pixels at a time.
 static func _pixels_touch(u: Unit, b: Building) -> bool:
-	var art := Art.unit(u.side.house, u.kind)
+	var art := Art.unit(u.owner.house, u.kind)
 	var ba := Art.building(b.side.house, b.kind)
 	var wall := _image("res://art/buildings/%s_%s.png" % [b.side.house, b.kind])
 	var corner := Iso.to_screen(Vector2(b.cell)) + Vector2(ba.origin[0], ba.origin[1])
@@ -70,7 +70,7 @@ static func _pixels_touch(u: Unit, b: Building) -> bool:
 		if not art.sheets.has(part):
 			continue
 		var s: Dictionary = art.sheets[part]
-		var im := _image("res://art/units/%s_%s_%s.png" % [u.side.house, u.kind, part])
+		var im := _image("res://art/units/%s_%s.png" % [Art.unit_file(u.owner.house, u.kind), part])
 		var f := UnitView.frame_of(u.aim if part == "turret" else u.facing, 32)
 		if u.def.foot:
 			f = 8 + posmod(-UnitView.frame_of(u.facing, 8), 8) * 6
@@ -89,18 +89,24 @@ static func _pixels_touch(u: Unit, b: Building) -> bool:
 
 
 func test_names() -> String:
-	for kind: String in Catalog.BUILD_MENU + Catalog.UNIT_MENU + Catalog.SLAB_MENU:
+	for kind: String in Catalog.BUILD_MENU + Catalog.SLAB_MENU:
 		var d := Catalog.info(kind)
 		if d.name.strip_edges() == "" or d.name.contains("_") or d.text == "" or d.cost <= 0:
 			return kind
 		for h in Catalog.HOUSES:
 			if (Catalog.paves(h) or not Catalog.SLABS.has(kind)) and not ResourceLoader.exists("res://art/icons/%s_%s.png" % [h, kind]):
 				return "no picture for " + kind
-	var seen := {}
-	for kind in Catalog.BUILDINGS.keys() + Catalog.UNITS.keys() + Catalog.SLABS.keys():
-		if seen.has(Catalog.title(kind)):
-			return "two things are called " + Catalog.title(kind)
-		seen[Catalog.title(kind)] = true
+	for h: String in Catalog.HOUSES:
+		var seen := {}
+		for kind: String in Catalog.BUILDINGS.keys() + Catalog.units(h).keys() + Catalog.SLABS.keys():
+			var d := Catalog.info(kind, h)
+			if d.name.strip_edges() == "" or d.name.contains("_") or d.text == "" or (d.cost <= 0 and kind != "yard"):
+				return kind
+			if seen.has(d.name):
+				return "two things are called " + d.name
+			seen[d.name] = true
+			if not Catalog.by_yard(kind) and not ResourceLoader.exists("res://art/icons/%s.png" % Art.unit_file(h, kind)):
+				return "no picture for " + kind
 	return "pass"
 
 
@@ -108,7 +114,7 @@ func test_names() -> String:
 func test_worms() -> String:
 	var w := World.new()
 	w.worms_on = true
-	w.setup(map, ["t", "k"], 0.0, 3)
+	w.setup(map, ["i", "k"], 0.0, 3)
 	if w.worms.size() != 1:
 		return "%d worms on a small map" % w.worms.size()
 	var worm := w.worms[0]
@@ -241,7 +247,7 @@ func test_placement() -> String:
 
 ## The concrete rules: starting health by coverage, exit rows, edges, the desert house and what stays behind.
 func test_concrete() -> String:
-	var w := world()                                    # the Fremen do not pave, Harkonnen does
+	var w := world(1, 2000.0, ["t", "k"])                # the Fremen do not pave, Harkonnen does
 	var t := w.sides[0]
 	var k := w.sides[1]
 	var yard: Building = w.buildings[1]
@@ -334,7 +340,7 @@ func crowded(house: String, seed_value: int) -> String:
 		w.add_building(kind, side, at)
 	for i in 8 + seed_value * 2:
 		var near := side_building(w, side, ["refinery", "works", "yard"][i % 3])
-		var kind: String = ["tank", "rifleman", "buggy"][i % 3]
+		var kind: String = [Catalog.main_vehicle(house), "rifleman", "buggy"][i % 3]
 		var at := w.free_cell(kind, near.door + Vector2i(i % 4 - 1, i % 3), null, [], 14, true)
 		w.add_unit(kind, side, at)
 	w.add_unit("harvester", side, w.free_cell("harvester", Vector2i(28, 38)))
@@ -378,7 +384,141 @@ func test_production() -> String:
 		if u.side == side:
 			kinds[u.kind] = kinds.get(u.kind, 0) + 1
 	print("     after 200 s: ", kinds)
-	return "pass" if kinds.get("tank", 0) + kinds.get("buggy", 0) + kinds.get("launcher", 0) > 3 else "no vehicles"
+	return "pass" if ["tank", "buggy", "launcher", "sonic_tank"].map(func(k): return kinds.get(k, 0)).reduce(func(a, b): return a + b) > 3 else "no vehicles"
+
+
+## The rules of the special units.
+func test_units() -> String:
+	var here := Vector2i(28, 38)
+	# sound goes through everyone in a line, own units take half
+	var w := bare(["i", "k"])
+	var s := put(w, "sonic_tank", 0, here)
+	var foes := [put(w, "tank", 1, here + Vector2i(3, 0)), put(w, "tank", 1, here + Vector2i(5, 0))]
+	var friend := put(w, "tank", 0, here + Vector2i(9, 0))
+	var beside := put(w, "tank", 1, here + Vector2i(4, 4))
+	for u in [friend, beside] + foes: u.reload = 99.0
+	w.order_attack([s] as Array[Unit], foes[0])
+	run(w, 2.4)
+	var dealt: float = 72 * 0.8
+	if foes.any(func(u): return absf(u.max_hp() - u.hp - dealt) > 0.1) or friend.hp < friend.max_hp() or beside.hp < beside.max_hp():
+		return "sonic wave: %s %s %s" % [foes.map(func(u): return u.max_hp() - u.hp), friend.hp, beside.hp]
+	foes[1].hp = 0.0
+	w._take_away(foes[1])
+	friend.pos = foes[1].pos
+	friend.cell = foes[1].cell
+	friend.next = friend.cell
+	friend.goal = friend.cell
+	var before := friend.hp
+	run(w, 2.6)
+	if absf(before - friend.hp - dealt / 2.0) > 0.1:
+		return "own tank in the wave lost %.1f" % (before - friend.hp)
+	# gas: twelve seconds of service, then back home and safe for a while; no soldiers, no harvesters
+	w = bare(["v", "k"])
+	var d := put(w, "deviator", 0, here)
+	var tank := put(w, "tank", 1, here + Vector2i(4, 0))
+	var man := put(w, "rifleman", 1, here + Vector2i(3, 3))
+	var reaper := put(w, "harvester", 1, here + Vector2i(0, 5))
+	reaper.order = Unit.Order.IDLE
+	for u in [tank, man]: u.reload = 99.0
+	d.hp = 200.0
+	run(w, 3.0)
+	if tank.side != w.sides[0] or tank.owner != w.sides[1] or man.side != w.sides[1] or reaper.side != w.sides[1]:
+		return "gas turned the wrong ones"
+	var t := 0.0
+	while tank.side == w.sides[0] and t < 20.0:
+		w.step(DT)
+		t += DT
+	if t < 8.0 or t > 12.1 or tank.immune < 7.5:
+		return "gas wore off after %.1f s" % t
+	run(w, 4.0)
+	if tank.side != w.sides[1]:
+		return "gas worked again at once"
+	# a house that is beaten takes its lent out vehicles with it and gives back what it had taken
+	w._gas(tank, {side = w.sides[0], seconds = 12.0, rest = 8.0}) if tank.immune <= 0.0 else null
+	tank.immune = 0.0
+	w._gas(tank, {side = w.sides[0], seconds = 12.0, rest = 8.0})
+	for b in w.buildings.duplicate():
+		if b.side == w.sides[1]: w.remove_building(b)
+	w._check_end()
+	if tank.alive or not w.over:
+		return "a turned tank outlived its house"
+	# the Devastator takes its neighbours with it
+	w = bare(["k", "i"])
+	var big := put(w, "devastator", 0, here)
+	var near := put(w, "rifleman", 0, here + Vector2i(1, 0))
+	var away := put(w, "tank", 1, here + Vector2i(5, 0))
+	away.reload = 99.0
+	big.reload = 99.0
+	w.hurt(big, 5000.0, w.sides[1])
+	if near.alive or away.hp < away.max_hp():
+		return "the blast of the Devastator"
+	# Fedaykin: unseen beyond four tiles until they fire
+	w = bare(["t", "k"])
+	var f := put(w, "fedaykin", 0, here)
+	var guard := put(w, "tank", 1, here + Vector2i(4, 2))
+	f.reload = 99.0
+	run(w, 1.5)
+	if guard.target or w.seen(f, w.sides[1]):
+		return "a hidden Fedaykin was seen"
+	f.reload = 0.0
+	run(w, 1.0)
+	if guard.target != f or not w.seen(f, w.sides[1]):
+		return "a Fedaykin who fired stays unseen"
+	# Saboteur: walks up to a building and takes 1000 off it
+	w = bare(["v", "k"])
+	var yard: Building = w.buildings[1]
+	var m := put(w, "saboteur", 0, yard.cell + Vector2i(1, 9))
+	w.order_attack([m] as Array[Unit], yard)
+	run(w, 14.0)
+	if m.alive or yard.hp != yard.max_hp() - 1000.0:
+		return "the saboteur at %s, %s, yard %s at %d" % [m.cell, m.alive, yard.cell, yard.hp]
+	for kind: String in ["power", "refinery", "barracks", "works", "radar", "rocket_post"]:
+		var at := Vector2i(-1, -1)
+		var ai := Opponent.new()
+		ai.setup(w, w.sides[1], "normal")
+		at = ai._find_place(kind)
+		if at.x < 0:
+			continue
+		var b := w.add_building(kind, w.sides[1], at)
+		b.age = -99.0
+		m = put(w, "saboteur", 0, here)
+		w.order_attack([m] as Array[Unit], b)
+		run(w, 45.0)
+		if m.alive:
+			return "the saboteur cannot reach the %s at %s, stands at %s, %.1f away" % [kind, b.cell, m.cell, b.distance_to(m.pos)]
+	# Thumper: calls a worm that is still far away, and spares nobody near it
+	w = World.new()
+	w.worms_on = true
+	w.setup(map, ["t", "k"], 0.0, 3)
+	w.units.clear()
+	var spot := w.worm_sand[0]
+	for c in w.worm_sand:
+		if Vector2(c).distance_to(here) < Vector2(spot).distance_to(here): spot = c
+	var th := put(w, "thumper", 0, spot)
+	if not "thumper" in w.unit_menu(w.sides[0]) or "thumper" in bare(["t", "k"]).unit_menu(w.sides[0]):
+		return "thumper in the menu"
+	if w.plant(th) != "" or w.worms[0].state != Worm.State.HUNT:
+		return "no worm follows the thumper"
+	run(w, 26.0)
+	if th.alive or not th.swallowed:
+		return "the worm did not take the thumper"
+	return "pass"
+
+
+func bare(houses: Array) -> World:
+	var w := World.new()
+	w.setup(map, houses, 0.0, 3)
+	w.units.clear()
+	return w
+
+
+func put(w: World, kind: String, side: int, at: Vector2i) -> Unit:
+	return w.add_unit(kind, w.sides[side], w.free_cell(kind, at))
+
+
+func run(w: World, seconds: float) -> void:
+	for i in int(seconds / DT):
+		w.step(DT)
 
 
 ## Two computer players fight each other for up to 20 minutes.

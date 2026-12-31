@@ -15,7 +15,16 @@ static func all() -> Dictionary:
 
 
 static func unit(house: String, kind: String) -> Dictionary:
-	return all().units["%s_%s" % [house, kind]]
+	return all().units[unit_file(house, kind)]
+
+
+## Pictures that are not drawn yet are lent by a similar unit.
+const STAND_IN := {"sonic_tank": "tank", "devastator": "tank", "deviator": "launcher", "saboteur": "rifleman", "fedaykin": "rocketeer", "rocket_buggy": "buggy", "sand_crawler": "launcher", "thumper": "rifleman"}
+
+
+static func unit_file(house: String, kind: String) -> String:
+	var own := "%s_%s" % [house, kind]
+	return own if all().units.has(own) else "%s_%s" % [house, STAND_IN[kind]]
 
 
 static func building(house: String, kind: String) -> Dictionary:
@@ -33,14 +42,16 @@ static func texture(path: String) -> Texture2D:
 
 
 static func icon(house: String, kind: String) -> Texture2D:
-	return texture("icons/%s_%s" % [house, kind])
+	return texture("icons/%s" % (unit_file(house, kind) if Catalog.is_unit(kind) else "%s_%s" % [house, kind]))
 
 
 ## Screen box a unit can fill in any facing, relative to the point it stands on. The same for all houses.
 static func unit_box(kind: String) -> Rect2:
 	if not _boxes.has(kind):
 		var box := Rect2()
-		for house in Catalog.HOUSES:
+		for house: String in Catalog.HOUSES:
+			if not Catalog.units(house).has(kind):
+				continue
 			var b: Array = unit(house, kind).box
 			var r := Rect2(b[0], b[1], b[2], b[3])
 			box = r if box.size == Vector2.ZERO else box.merge(r)

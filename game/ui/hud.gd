@@ -74,7 +74,7 @@ func _ready() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	v.add_child(row)
-	for t in [["buildings", "Buildings", Catalog.BUILD_MENU], ["units", "Units", Catalog.UNIT_MENU]]:
+	for t in [["buildings", "Buildings", Catalog.BUILD_MENU], ["units", "Units", game.world.unit_menu(game.me)]]:
 		var b := Look.button(t[1], func(): open_tab(t[0]); game.sound.play("menuclick"), 22)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(b)
@@ -209,7 +209,7 @@ func _process(dt: float) -> void:
 
 func _describe() -> void:
 	if over_kind != "":
-		var d := Catalog.info(over_kind)
+		var d := Catalog.info(over_kind, game.me.house)
 		info_title.text = "%s, %d credits" % [d.name, d.cost]
 		var extra := ""
 		if d.has("power") and d.power != 0:
@@ -223,17 +223,22 @@ func _describe() -> void:
 		info_text.text = "Health %d of %d" % [ceili(one.hp), one.max_hp()]
 		if one is Unit and one.kind == "harvester" and one.side == game.me:
 			info_text.text += "\nLoad %d%%. %s" % [int(one.cargo), {"seek": "Looking for spice", "go": "On its way to the spice", "fill": "Harvesting", "return": "Going back", "wait": "Waiting for a free refinery", "dock": "Going to the refinery", "unload": "Unloading", "flee": "Waiting for the worm to leave"}[one.job] if one.order == Unit.Order.HARVEST else "Right click spice to harvest"]
+		elif one is Unit and one.def.traits.has("calls_worm") and one.side == game.me:
+			info_text.text += "\nBeating for %d more seconds" % ceili(one.planted) if one.planted > 0.0 else "\nClick it again or press D to plant it in open sand."
+		elif one is Unit and one.gassed > 0.0:
+			info_text.text += "\nUnder gas for %d more seconds" % ceili(one.gassed)
+		elif one is Unit and one.side == game.me and one.def.traits.has("hidden_beyond"):
+			info_text.text += "\nHidden" if one.hides() and one.seen_by.is_empty() else "\nSeen by the enemy"
 		elif one is Building and one.side == game.me and one.kind in ["barracks", "works"]:
 			info_text.text += "\nRight click the ground to set where new units gather."
 	elif game.selected.size() > 1:
 		var n := {}
 		for u in game.selected:
-			n[u.kind] = n.get(u.kind, 0) + 1
+			n[u.def.name] = n.get(u.def.name, 0) + 1
 		info_title.text = "%d units" % game.selected.size()
 		var parts: Array[String] = []
-		for k: String in Catalog.UNIT_MENU:
-			if n.has(k):
-				parts.append("%d x %s" % [n[k], Catalog.title(k)])
+		for k: String in n:
+			parts.append("%d x %s" % [n[k], k])
 		info_text.text = ", ".join(parts)
 	else:
 		info_title.text = ""
