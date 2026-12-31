@@ -375,6 +375,68 @@
      "when": "working"
     }
    ]
+  },
+  "airfield": {
+   "frame": [
+    988,
+    696
+   ],
+   "anchor": [
+    494.0,
+    445.0
+   ],
+   "footprint": [
+    3,
+    3
+   ],
+   "stands_on": [
+    3,
+    3
+   ],
+   "exit_rows": 0,
+   "opaque": [
+    3,
+    80,
+    985,
+    694
+   ],
+   "anim": [
+    {
+     "sheet": "airfield_sock.png",
+     "frame": [
+      92,
+      72
+     ],
+     "columns": 8,
+     "frames": 16,
+     "fps": 12,
+     "at": [
+      742,
+      250
+     ],
+     "loop": "cycle",
+     "when": "wind"
+    }
+   ],
+   "pads": [
+    [
+     0,
+     -34
+    ],
+    [
+     -225,
+     -31
+    ],
+    [
+     225,
+     -31
+    ],
+    [
+     0,
+     81
+    ]
+   ],
+   "pads_are": "middle, left, right, front; from the anchor to where a landed aircraft's anchor goes"
   }
  },
  "solid": "_solid.png is the outline of the building alone, without the sand at its foot: use it for overlap and placing"

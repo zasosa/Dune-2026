@@ -97,8 +97,10 @@ func muzzle() -> Vector2:
 func draw_shadow(on: CanvasItem) -> void:
 	if craft.alt < 0.02 and craft.home:
 		return                                    # its pad is higher than the ground
-	on.draw_set_transform(ground_point() + SHADOW * craft.height())
-	if craft.carrying() and _harvester():
+	# the painted shadow of a loaded carryall holds the harvester too, as if that stood on the ground
+	var loaded := _body() == "loaded"
+	on.draw_set_transform(ground_point() + SHADOW * maxf(0.0, craft.height() - (_hang().y if loaded else 0.0)))
+	if craft.carrying() and not loaded and _harvester():
 		var h := _harvester()
 		h.hull = hull
 		h.part_shadow(on, _hang())
