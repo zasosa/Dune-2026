@@ -11,7 +11,8 @@ func _ready() -> void:
 	z_index = -41
 	dome.powers = self
 	dome.z_index = 46
-	dome.material = Fx.glow()
+	if not Art.all().effects.has("shield_dome"):
+		dome.material = Fx.glow()
 	add_child(dome)
 
 
@@ -53,7 +54,7 @@ func _draw() -> void:
 			draw_polyline(oval(at, w.wide * s), Color(hot, 0.55 * s), 2.5, true)
 		draw_arc_oval(at, w.wide * 1.14, left, Color(hot, 0.9))
 	for u in game.world.heroes.domes:
-		if not game.sees(u.pos):
+		if not game.sees(u.pos) or Art.all().effects.has("shield_dome"):      # the painted one has its own edge
 			continue
 		var at := Iso.to_screen(u.at())
 		var c := Color(0.62, 0.72, 1.0)
@@ -132,3 +133,38 @@ class Dome extends Node2D:
 				_sheet("shield_hit", at, mini(int(h[2] * fx.shield_hit.fps), int(fx.shield_hit.frames) - 1))
 			else:
 				draw_circle(at, 10.0 + 60.0 * h[2], Color(0.7, 0.8, 1.0, 0.7 * (1.0 - h[2] / 0.35)), false, 3.0, true)
+
+
+## The ribbon behind a leaping hero. It follows the last stretch of the flight and fades after the landing.
+class Streak extends Line2D:
+	const LONG := 190.0
+	var view: UnitView
+	var _fade := 1.0
+	var _way: Array[Vector2] = []
+
+	func setup(v: UnitView) -> void:
+		view = v
+		texture = Art.texture("effects/leap_streak")
+		texture_mode = Line2D.LINE_TEXTURE_STRETCH
+		width = 44.0
+		joint_mode = Line2D.LINE_JOINT_ROUND
+
+	func _process(dt: float) -> void:
+		var flying := is_instance_valid(view) and view.unit.alive and not view.unit.leap.is_empty()
+		if flying:
+			_way.append(Iso.to_screen(view.unit.at()) - Vector2(0, view.lift() + 22.0))
+			var list := PackedVector2Array()
+			var far := 0.0
+			for i in range(_way.size() - 1, -1, -1):
+				if i < _way.size() - 1:
+					far += _way[i].distance_to(_way[i + 1])
+				list.append(_way[i])
+				if far > LONG:
+					break
+			list.reverse()
+			points = list
+		else:
+			_fade -= dt / 0.25
+			if _fade <= 0.0:
+				queue_free()
+		modulate.a = clampf(_fade, 0.0, 1.0)

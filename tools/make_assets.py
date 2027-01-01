@@ -202,7 +202,7 @@ def final_unit(h, n, path):
         c = d['columns']; o |= dict(row=row, walk=c['walk'], fire=c['fire'] if isinstance(c['fire'], list) else [c['fire']], idle=c.get('idle', [c['stand']]), cycle=d.get('cycle_tiles', 1.2))
         o['idle'] = o['idle'] if isinstance(o['idle'], list) else [o['idle']]; o['idle_fps'] = d.get('idle_fps', 4)
         if 'fall' in d: o['fall'] = len(parts['fall']) // facings
-        if 'power' in d: o['power'] = d['power']
+        if 'power' in d: o['power'] = {k: v for k, v in d['power'].items() if k not in ('note', 'sheet')}
     if 'run' in parts: o |= dict(phases=d['phases'], pitch=d['pitch_tiles'])
     for k, f in parts.items():
         half = 'shadow' in k                      # soft shadows at half size need a quarter of the memory
@@ -210,7 +210,9 @@ def final_unit(h, n, path):
             fh, fw = f.shape[1] // 2, f.shape[2] // 2; g = f[:, :fh * 2, :fw * 2].astype(np.uint16)
             f = ((g[:, ::2, ::2] + g[:, 1::2, ::2] + g[:, ::2, 1::2] + g[:, 1::2, 1::2] + 2) // 4).astype(np.uint8)
         m = pack(f, bbox(f), len(f) // facings if 'fall' in k or 'power' in k else row if soldier else 8 if len(f) <= 64 else 16, f'{OUT}/units/{h}_{n}_{k}.png'); z = 2 if half else 1; m['offset'] = [m['corner'][0] * z - ax, m['corner'][1] * z - ay]; del m['corner']; m['zoom'] = z; o['sheets'][k] = m
-    x0, y0, x1, y1 = bbox(parts['body']); hw = max(ax - x0, x1 - ax); top, low = y0 - ay, y1 - ay
+    solid = parts['body']
+    if 'hit_column' in d and soldier: solid = solid[[i for i in range(len(solid)) if i % row not in d['columns']['fire']]]      # a swinging sword needs no room of its own
+    x0, y0, x1, y1 = bbox(solid); hw = max(ax - x0, x1 - ax); top, low = y0 - ay, y1 - ay
     if 'scoop' in d:                              # digs while it harvests; every phase belongs to the unit's outline
         s = d['scoop']; (w, hh), c = s['frame'], s['columns']; file = f"{os.path.dirname(path)}/{s['sheet']}"
         shutil.copy(file, f'{OUT}/units/{h}_{n}_scoop.png'); a = np.asarray(Image.open(file).convert('RGBA'))[..., 3]
@@ -295,7 +297,7 @@ def effects():
     e = json.load(open(f'{SRC}/effects/effects.json')); o = {}
     for n, d in e['effects'].items():
         shutil.copy(f"{SRC}/effects/{d['sheet']}", f'{OUT}/effects/{n}.png')
-        o[n] = dict(size=d['frame'], cols=d['columns'], frames=d['frames'], fps=d['fps'], anchor=d['anchor'], scale=e['scale'], add=d.get('add', False), **({'facings': d['facings']} if 'facings' in d else {}))
+        o[n] = dict(size=d['frame'], cols=d['columns'], frames=d['frames'], fps=d['fps'], anchor=d['anchor'], scale=d.get('draw', e['scale']), add=d.get('add', False), **({'facings': d['facings']} if 'facings' in d else {}))
     return o
 
 

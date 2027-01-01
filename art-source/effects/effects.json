@@ -363,6 +363,147 @@
     68.0
    ],
    "loop": true
+  },
+  "shield_dome": {
+   "sheet": "shield_dome.png",
+   "frame": [
+    496,
+    304
+   ],
+   "columns": 4,
+   "frames": 16,
+   "fps": 12,
+   "anchor": [
+    248.0,
+    172.0
+   ],
+   "loop": true,
+   "draw": 1.0,
+   "note": "the running shield, 2.5 tiles; anchor = the spot Duncan stands on; draw over the units inside. This sheet is at normal size: draw at 1.0, not 0.5"
+  },
+  "shield_rise": {
+   "sheet": "shield_rise.png",
+   "frame": [
+    496,
+    304
+   ],
+   "columns": 5,
+   "frames": 10,
+   "fps": 20,
+   "anchor": [
+    248.0,
+    172.0
+   ],
+   "draw": 1.0,
+   "note": "opens, then shield_dome from frame 8. Draw at 1.0"
+  },
+  "shield_fade": {
+   "sheet": "shield_fade.png",
+   "frame": [
+    496,
+    304
+   ],
+   "columns": 5,
+   "frames": 10,
+   "fps": 16,
+   "anchor": [
+    248.0,
+    172.0
+   ],
+   "draw": 1.0,
+   "note": "breaks up cell by cell. Draw at 1.0"
+  },
+  "shield_hit": {
+   "sheet": "shield_hit.png",
+   "frame": [
+    144,
+    176
+   ],
+   "columns": 6,
+   "frames": 11,
+   "fps": 24,
+   "anchor": [
+    72.0,
+    88.0
+   ],
+   "note": "where a shot stops, at the height of the shot"
+  },
+  "leap_streak": {
+   "sheet": "leap_streak.png",
+   "frame": [
+    512,
+    96
+   ],
+   "columns": 1,
+   "frames": 1,
+   "fps": 0,
+   "anchor": [
+    512.0,
+    48.0
+   ],
+   "note": "a ribbon: tail left, head right. Lay it along the last part of the flight path, for example as the texture of a Line2D, about 2 tiles long, and let it fade in 0.25 s after landing"
+  },
+  "leap_slash": {
+   "sheet": "leap_slash.png",
+   "frame": [
+    272,
+    240
+   ],
+   "columns": 4,
+   "frames": 12,
+   "fps": 24,
+   "anchor": [
+    128.0,
+    172.0
+   ],
+   "note": "at the spot where Feyd lands, started with hit_column; mirror it when he jumped to the left"
+  },
+  "disguise": {
+   "sheet": "disguise.png",
+   "frame": [
+    144,
+    192
+   ],
+   "columns": 8,
+   "frames": 16,
+   "fps": 16,
+   "anchor": [
+    72.0,
+    164.0
+   ],
+   "note": "anchor = the feet. Covers the figure in frames 6 to 8: change the picture there. Also when the disguise comes off"
+  },
+  "dart": {
+   "sheet": "dart.png",
+   "frame": [
+    72,
+    52
+   ],
+   "columns": 8,
+   "frames": 32,
+   "fps": 0,
+   "anchor": [
+    36.0,
+    26.0
+   ],
+   "facings": 32,
+   "note": "Feyd"
+  },
+  "dart_green": {
+   "sheet": "dart_green.png",
+   "frame": [
+    72,
+    52
+   ],
+   "columns": 8,
+   "frames": 32,
+   "fps": 0,
+   "anchor": [
+    36.0,
+    26.0
+   ],
+   "facings": 32,
+   "note": "Face Dancer"
   }
  }
 }

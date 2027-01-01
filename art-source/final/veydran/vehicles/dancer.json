@@ -1,0 +1,206 @@
+{
+ "name": "dancer",
+ "facings": 16,
+ "rows": "one row per facing: row 0 faces up the screen, then clockwise in even 22.5 degree ground steps",
+ "columns": {
+  "stand": 0,
+  "idle": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11
+  ],
+  "fire": [
+   12,
+   13,
+   14,
+   15
+  ],
+  "walk": [
+   16,
+   17,
+   18,
+   19,
+   20,
+   21,
+   22,
+   23,
+   24,
+   25,
+   26,
+   27,
+   28,
+   29,
+   30,
+   31
+  ]
+ },
+ "idle_fps": 6,
+ "idle_note": "breathing and looking left and right, loops; column 0 is the plain stand",
+ "fire_fps": 12,
+ "fire_note": "aim, kick, settle; hold column 0 of these while aiming",
+ "cycle_tiles": 0.828,
+ "walk_note": "tie the walk to the distance driven: frame = distance / cycle_tiles * number of columns",
+ "fall": {
+  "sheet": "dancer_fall.png",
+  "columns": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9
+  ],
+  "fps": 14,
+  "note": "same rows, frame and anchor; plays once, the last frame is the body on the ground"
+ },
+ "power": {
+  "sheet": "dancer_power.png",
+  "start": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9
+  ],
+  "hold": [],
+  "end": [],
+  "fps": {
+   "start": 10,
+   "hold": 8,
+   "end": 12
+  },
+  "note": "start: turns once around, hand over the mask; start the effect disguise after disguise_at seconds and change to the soldier when swap_column begins (the effect covers the figure then). Taking the disguise off: the effect again, and back to the hero in its frame 7",
+  "swap_column": 8,
+  "disguise_at": 0.36
+ },
+ "scale": "double size, draw at 0.5",
+ "frame": [
+  188,
+  152
+ ],
+ "anchor": [
+  74,
+  112
+ ],
+ "largest_opaque": [
+  81,
+  111
+ ],
+ "trim": {
+  "idle": [
+   33,
+   16,
+   127,
+   115
+  ],
+  "fire": [
+   10,
+   2,
+   175,
+   132
+  ],
+  "walk": [
+   28,
+   12,
+   124,
+   125
+  ],
+  "fall": [
+   1,
+   12,
+   166,
+   137
+  ],
+  "power": [
+   30,
+   12,
+   125,
+   120
+  ]
+ },
+ "trim_note": "x, y, width, height inside the frame that this kind of movement really uses (picture and shadow)",
+ "muzzle": [
+  [
+   70.0,
+   7.1
+  ],
+  [
+   94.3,
+   8.7
+  ],
+  [
+   115.4,
+   14.8
+  ],
+  [
+   130.3,
+   24.5
+  ],
+  [
+   136.6,
+   36.4
+  ],
+  [
+   133.4,
+   48.5
+  ],
+  [
+   121.1,
+   59.1
+  ],
+  [
+   101.7,
+   66.5
+  ],
+  [
+   78.0,
+   69.7
+  ],
+  [
+   53.7,
+   68.1
+  ],
+  [
+   32.6,
+   61.9
+  ],
+  [
+   17.7,
+   52.2
+  ],
+  [
+   11.4,
+   40.4
+  ],
+  [
+   14.6,
+   28.2
+  ],
+  [
+   26.9,
+   17.6
+  ],
+  [
+   46.3,
+   10.2
+  ]
+ ]
+}

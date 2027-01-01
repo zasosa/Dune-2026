@@ -57,9 +57,21 @@ func setup(w: World, s: Side, level_name: String) -> void:
 	next_wave = level.first
 	wave = level.wave
 	w.under_attack.connect(func(who: Side, where: Vector2):
-		if who == side:
+		if who == side and _ours(where):
 			defend_at = where
 			alarm = 6.0)
+
+
+## Worth calling the army for: near our buildings, or a harvester. A scout in trouble far away is not,
+## otherwise two close neighbours are at war as soon as one looks at the other.
+func _ours(where: Vector2) -> bool:
+	for b in world.buildings:
+		if b.side == side and b.middle().distance_to(where) < 13.0:
+			return true
+	for u in world.units:
+		if u.side == side and u.kind == "harvester" and u.middle().distance_to(where) < 1.0:
+			return true
+	return false
 
 
 func step(dt: float) -> void:
@@ -410,6 +422,11 @@ func _look_for_enemies() -> void:
 		for u in world.units:
 			if u.side == side and u.armed() and u.order == Unit.Order.IDLE and not Heroes.is_hero(u) and (scout == null or u.def.speed > scout.def.speed):
 				scout = u
+	if scout and scout.hp < scout.max_hp() * 0.5 and scout.quiet < 2.0:      # not a fight for one alone
+		world.order_move([scout] as Array[Unit], side_home() + Vector2i(1, 5))
+		scout = null
+		scout_wait = world.time + 40.0
+		return
 	if scout and scout.parked():
 		var to := _unexplored()
 		if to.x >= 0:

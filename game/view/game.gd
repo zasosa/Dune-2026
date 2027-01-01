@@ -182,14 +182,17 @@ func _ready() -> void:
 		sound.play("leap", _far(u.pos))
 		if not sees(u.pos):
 			return
-		unit_views[u].pose(Heroes.LEAP * 0.6)
-		_effect("leap_streak", Iso.to_screen(u.pos), (Iso.center(u.leap.to) - u.pos).angle())
+		unit_views[u].pose(Heroes.LEAP)
+		if Art.all().effects.has("leap_streak"):
+			var ribbon := Powers.Streak.new()
+			ribbon.setup(unit_views[u])
+			high.add_child(ribbon)
 		high.add_child(Fx.make("dust", Iso.to_screen(u.pos), 0.5, 16.0)))
 	world.struck.connect(func(u: Unit, prey: Unit):
 		if not sees(u.pos):
 			return
 		var at := Iso.to_screen(prey.shown if prey.alive else u.pos)
-		_effect("leap_slash", at - Vector2(0, 14), u.facing)
+		_effect("leap_slash", Iso.to_screen(u.pos), cos(u.facing) < sin(u.facing))
 		low.add_child(Fx.light(at, 220.0, 0.3))
 		high.add_child(Fx.make("dust", Iso.to_screen(u.pos), 0.45, 16.0))
 		sound.play("shotblade", _far(u.pos)))
@@ -201,7 +204,9 @@ func _ready() -> void:
 	world.masked.connect(func(u: Unit):
 		if u.side == me or (u.guise.is_empty() and sees(u.pos)):
 			unit_views[u].pose(0.0)
-			_effect("disguise", Iso.to_screen(u.shown))
+			get_tree().create_timer(0.01 if u.guise.is_empty() else 0.36, false).timeout.connect(func():
+				if u.alive and not u.carried:
+					_effect("disguise", Iso.to_screen(u.shown) + Vector2(0, 1)))
 			sound.play("shimmer", _far(u.pos)))
 	world.sneaked.connect(func(u: Unit, b: Building):
 		if u.side == me or (u.hideout == null and sees(u.pos)):
@@ -379,16 +384,13 @@ func _on_wormsign(w: Worm, prey: Unit) -> void:
 		hud.radar.ping_age = 0.0
 
 
-## A picture of a hero's power that plays once. `facing` picks the direction if the sheet has any.
-func _effect(title: String, at: Vector2, facing := INF) -> void:
+## A picture of a hero's power that plays once.
+func _effect(title: String, at: Vector2, mirrored := false) -> void:
 	if not Art.all().effects.has(title):
 		return
 	var f := Fx.make(title, at)
-	var ways := int(Art.all().effects[title].get("facings", 1))
-	if ways > 1 and facing != INF:
-		@warning_ignore("integer_division")
-		f.count = f.count / ways
-		f.from = UnitView.frame_of(facing, ways) * f.count
+	if mirrored:
+		f.scale.x = -1.0
 	high.add_child(f)
 
 

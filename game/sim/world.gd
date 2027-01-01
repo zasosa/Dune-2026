@@ -1622,7 +1622,7 @@ func _shoot(side: Side, from: Vector2, what: RefCounted, def: Dictionary, height
 	var dir := (to - from).normalized()
 	var speed: float = SHOT_SPEED[def.shot]
 	var a := from + dir * muzzle
-	var shot := {side = side, from = a, to = to, target = what, damage = def.damage, kind = def.shot, height = height, by = by, shift = Vector2.ZERO, age = 0.0, flight = maxf(0.05, a.distance_to(to) / speed)}
+	var shot := {side = side, from = a, to = to, target = what, damage = def.damage, kind = def.shot, height = height, by = by, shift = Vector2.ZERO, age = 0.0, flight = maxf(0.25 if def.shot == "blade" else 0.05, a.distance_to(to) / speed)}
 	if def.shot == "sonic":                  # a wave that runs on to the end of its reach
 		shot.to = a + dir * (def.reach + 0.5)
 		shot.flight = (def.reach + 0.5) / speed

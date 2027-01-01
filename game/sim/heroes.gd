@@ -5,6 +5,7 @@ extends RefCounted
 ## A power can be asked for from anywhere. The hero first walks close enough (Unit.plan) and then uses it.
 
 const LEAP := 0.42                     ## seconds in the air
+const CROUCH := 0.26                   ## and before that on the ground
 const ENTER := 1.7                     ## how close to the walls the Face Dancer has to get
 const DOORS := ["refinery", "power", "radar", "barracks", "works"]      ## buildings the Face Dancer can do something in
 
@@ -223,6 +224,7 @@ func _walk(u: Unit, to: Vector2i) -> void:
 func _call(u: Unit, at: Vector2i) -> void:
 	u.wait = u.def.traits.cooldown
 	u.quiet = 0.0
+	u.reload = u.def.traits.warning_seconds     # the raised knife does not shoot
 	var w := Worm.new()
 	w.world = world
 	w.caller = u.side
@@ -256,7 +258,7 @@ func _jump(u: Unit, prey: Unit) -> bool:
 		return false
 	u.wait = u.def.traits.cooldown
 	u.quiet = 0.0
-	u.leap = {from = u.pos, to = to, age = 0.0, prey = prey}
+	u.leap = {from = u.pos, to = to, age = -CROUCH, prey = prey}
 	u.path.clear()
 	u.cell = to
 	u.next = to
@@ -270,7 +272,7 @@ func _jump(u: Unit, prey: Unit) -> bool:
 
 func _soar(u: Unit, dt: float) -> void:
 	u.leap.age += dt
-	var t := minf(u.leap.age / LEAP, 1.0)
+	var t := clampf(u.leap.age / LEAP, 0.0, 1.0)
 	u.before = u.shown
 	u.pos = u.leap.from.lerp(Iso.center(u.leap.to), t)
 	u.shown = u.pos

@@ -1,6 +1,7 @@
 class_name UnitView
 extends Node2D
 
+const SWAP := [0.80, 0.44]             ## seconds until the shimmer covers the Face Dancer and the picture changes: into the disguise, and out of it
 const BEAT := 1.25                    ## seconds between two blows of a thumper, as in the rules
 
 var unit: Unit
@@ -23,6 +24,7 @@ var _fired := 9.0
 var _face: Array = []                 ## house and kind it is drawn as
 var pose_age := -1.0                  ## seconds into the gesture of a power, below 0 when there is none
 var pose_hold := 0.0
+var _swap := -1.0                     ## seconds until the picture changes
 
 
 func setup(u: Unit) -> void:
@@ -44,9 +46,16 @@ func _dress(house: String, kind: String) -> void:
 
 
 ## The Face Dancer takes on a stolen face once the hand has passed over the mask. Its owner sees a green edge.
-func _masquerade() -> void:
+func _masquerade(dt: float) -> void:
 	var want: Array = [unit.guise.side.house, unit.guise.kind] if not unit.guise.is_empty() else [unit.owner.house, unit.kind]
-	if want != _face and (unit.guise.is_empty() or pose_age < 0.0 or pose_age > _pose_time("start")):
+	if want == _face:
+		_swap = -1.0
+		return
+	if _swap < 0.0:
+		_swap = SWAP[1 if unit.guise.is_empty() else 0]
+	_swap -= dt
+	if _swap <= 0.0:
+		_swap = -1.0
 		_dress(want[0], want[1])
 		pose_age = -1.0
 		material = null
@@ -63,24 +72,24 @@ func pose(hold: float) -> void:
 
 
 func _pose_time(part: String) -> float:
-	return art.power.get(part, []).size() / float(art.power.fps) if art.has("power") else 0.0
+	return art.power.get(part, []).size() / float(art.power.fps[part]) if art.has("power") and art.power.has(part) else 0.0
 
 
 func _power_frame() -> int:
 	var p: Dictionary = art.power
 	var n := int(look.power[3])
 	var list: Array = p.start
-	var i := int(pose_age * p.fps)
+	var i := int(pose_age * p.fps.start)
 	if i >= list.size():
 		var held := pose_age - _pose_time("start")
 		if held < pose_hold and not p.get("hold", []).is_empty():
 			list = p.hold
-			i = int(held * p.fps) % list.size()
+			i = int(held * p.fps.hold) % list.size()
 		elif held < pose_hold:
 			i = list.size() - 1
 		else:
 			list = p.get("end", [])
-			i = int((held - pose_hold) * p.fps)
+			i = int((held - pose_hold) * p.fps.get("end", 14))
 			if i >= list.size():
 				pose_age = -1.0
 				return -1
@@ -123,7 +132,7 @@ func _process(dt: float) -> void:
 	_show(dt)
 	position = Iso.to_screen(unit.at())
 	if unit.def.traits.get("power", "") == "disguise":
-		_masquerade()
+		_masquerade(dt)
 	if pose_age >= 0.0:
 		pose_age += dt
 		if unit.moving() or (unit.fired < 0.3 and unit.fired < _fired):
@@ -182,12 +191,18 @@ func _soldier_frame() -> int:
 		var busy: float = unit.fuse if unit.fuse > 0.0 else unit.def.traits.get("thump_seconds", 0.0) - unit.planted if unit.planted > 0.0 else -1.0
 		if busy >= 0.0 and art.fire.size() > 3:        # kneels and sets the device down
 			return at + int(art.fire[mini(int(busy * 10.0), art.fire.size() - 1)])
-		if unit.def.shot == "blade" and unit.fired < art.fire.size() / 14.0:
-			return at + int(art.fire[mini(int(unit.fired * 14.0), art.fire.size() - 1)])
+		if unit.def.shot == "blade" and art.fire.size() > 4 and unit.fired < art.fire.size() / 12.0:      # one stroke
+			return at + int(art.fire[int(unit.fired * 12.0)])
+		if art.fire.size() == 4:             # aim; kick, settle
+			if unit.fired < 0.25:
+				return at + int(art.fire[1 + int(unit.fired * 12.0) % 3])
+			if unit.target or unit.fired < 0.5:
+				return at + int(art.fire[0])
+			return at + int(art.idle[int(rest * float(art.idle_fps)) % art.idle.size()])
 		if unit.fired < 0.36:                # one picture, or kick, settle and aim
 			return at + int(art.fire[(1 + int(unit.fired / 0.12)) % 3 if art.fire.size() == 3 else 0])
 		if unit.target:                      # aims
-			return at + int(art.fire[0]) if art.fire.size() == 3 else at
+			return at + int(art.fire[0]) if art.fire.size() >= 3 else at
 		return at + int(art.idle[int(rest * float(art.idle_fps)) % art.idle.size()])
 	f = posmod(-f, 8)
 	if unit.fired < 0.35 and unit.parked():
@@ -217,7 +232,7 @@ func muzzle() -> Vector2:
 func draw_shadow(on: CanvasItem) -> void:
 	if modulate.a < 0.4 or unit.carried:
 		return
-	on.draw_set_transform(position)
+	on.draw_set_transform(position + AirView.SHADOW * lift())
 	if _device(on, "thumper_planted_shadow"):
 		return
 	if unit.def.foot:
