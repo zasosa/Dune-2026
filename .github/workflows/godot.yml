@@ -30,15 +30,15 @@ jobs:
       - name: Tests
         run: |
           t() { godot --headless --path game -s res://tests/run.gd -- "$@" 2>&1; }
-          t names concrete unpaved crossing placement economy crowded production battle worms units levels air carryall > base.txt &
+          t names concrete unpaved crossing placement economy crowded production battle worms units levels air carryall heroes fog > base.txt &
           printf '%s\n' crimson_rift governors_valley six_citadels long_erg burial_ring throne_basin river_of_dust eight_winds long_road twin_landings |
-            xargs -P 3 -I{} sh -c 'MAP={} godot --headless --path game -s res://tests/run.gd -- large > large_{}.txt 2>&1 || true'
+            xargs -P 3 -I{} sh -c 'case {} in six_citadels|twin_landings|throne_basin) export FOG=1;; esac; MAP={} godot --headless --path game -s res://tests/run.gd -- large > large_{}.txt 2>&1 || true'
           wait || true; cat base.txt large_*.txt | tee tests.txt
           godot --headless --audio-driver Dummy --path game -s res://tests/sounds.gd 2>&1 | tee sounds.txt; grep -q '^ok   sounds' sounds.txt
           sudo apt-get update -q && sudo apt-get install -yq xvfb libgl1-mesa-dri libglx-mesa0 > /dev/null
           timeout 300 xvfb-run -a -s "-screen 0 1600x900x24" godot --path game --resolution 1600x900 --windowed --audio-driver Dummy -s res://tests/selecting.gd 2>&1 | tee selecting.txt; grep -q '^ok   selecting' selecting.txt
           if grep -hE 'SCRIPT ERROR|TypedArray' tests.txt selecting.txt; then exit 1; fi
-          ! grep -E 'SCRIPT ERROR|FAIL' tests.txt && [ "$(grep -c '^ok' tests.txt)" = 24 ]
+          ! grep -E 'SCRIPT ERROR|FAIL' tests.txt && [ "$(grep -c '^ok' tests.txt)" = 26 ]
       - name: Export
         run: |
           mkdir -p out/linux/Sunrift out/windows out/mac

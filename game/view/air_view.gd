@@ -62,6 +62,9 @@ func middle_on_screen() -> Vector2:
 
 func _process(dt: float) -> void:
 	_place()
+	if player and game:
+		modulate.a = move_toward(modulate.a, 1.0 if game.world.seen(craft, player) else 0.0, dt * 4.0)
+		visible = modulate.a > 0.01
 	hull = lerp_angle(hull, craft.facing, 1.0 - exp(-dt / 0.07))
 	var turning := craft.state == Aircraft.State.PAD
 	beat = fposmod(beat + dt * (0.0 if turning else 14.0 if craft.moving() or craft.alt < 0.95 else 11.0), 8.0)
@@ -95,6 +98,8 @@ func muzzle() -> Vector2:
 
 
 func draw_shadow(on: CanvasItem) -> void:
+	if modulate.a < 0.4:
+		return
 	if craft.alt < 0.02 and craft.home:
 		return                                    # its pad is higher than the ground
 	# the painted shadow of a loaded carryall holds the harvester too, as if that stood on the ground

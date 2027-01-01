@@ -22,17 +22,26 @@ signal turned(u: Unit)                ## gas made it change sides, or wore off
 signal thumped(u: Unit)
 signal lifted(u: Unit)                ## a carryall took it up
 signal upgraded(side: Side)
+signal hero_came(u: Unit)
+signal worm_called(w: Worm)           ## Muad'Dib chose a spot
+signal leapt(u: Unit)
+signal struck(u: Unit, prey: Unit)    ## the end of a leap
+signal shielded(u: Unit)
+signal masked(u: Unit)                ## took on another face, or lost it
+signal sneaked(u: Unit, b: Building)  ## went into a building or came out
 
 const NOWHERE := Rect2(-1.0e6, -1.0e6, 1.0, 1.0)       ## claim of a unit that is not on the ground
 
 const LAG := 0.14                     ## seconds the picture runs behind
 const PULL := 4.0                     ## speeding up and braking, tiles per second squared
 const BRAKE := 5.0
-const SHOT_SPEED := {"bullet": 26.0, "shell": 15.0, "rocket": 8.5, "siege": 8.5, "sonic": 11.0, "plasma": 10.0, "gas": 8.5}
+const SHOT_SPEED := {"bullet": 26.0, "shell": 15.0, "rocket": 8.5, "siege": 8.5, "sonic": 11.0, "plasma": 10.0, "gas": 8.5, "blade": 60.0, "dart": 17.0}
 const HOMING := ["rocket", "siege", "plasma", "gas"]
 const FUSE := 0.8                      ## seconds to set the charge
 const CHARGE_REACH := 1.7              ## how close to the walls a saboteur has to get
 
+var heroes := Heroes.new(self)
+var sight := Sight.new()               ## set sight.on before setup() for fog of war
 var map: Dictionary
 var size := 0
 var terrain: PackedStringArray
@@ -97,6 +106,9 @@ func setup(map_data: Dictionary, houses: Array, start_credits: float, seed_value
 		side.house = houses[i]
 		side.credits = start_credits
 		sides.append(side)
+	sight.setup(self)
+	for i in houses.size():
+		var side := sides[i]
 		var place: Array = map.start[places[i] if places else i]
 		var at := Vector2i(int(place[0]), int(place[1]))
 		var yard := add_building("yard", side, at)
@@ -110,6 +122,8 @@ func setup(map_data: Dictionary, houses: Array, start_credits: float, seed_value
 				add_unit(k, side, spot)
 	if worms_on:
 		_wake_worms()
+	if sight.on:
+		sight.start()
 
 
 func _add_prop(title: String, cell: Vector2i) -> void:
@@ -163,6 +177,13 @@ func on_sand(c: Vector2i) -> bool:
 	return terrain[c.y][c.x] == "s" and not spires.has(c) and not wreckage.has(c)
 
 
+## Sand where a worm can come up: a tile away from rock, needles and the edge of the map.
+func open_sand(c: Vector2i) -> bool:
+	if c.x < 2 or c.y < 2 or c.x >= size - 2 or c.y >= size - 2 or concrete.has(c):
+		return false
+	return (ring(c, 1) + [c]).all(func(q): return on_sand(q))
+
+
 func swallow(u: Unit) -> void:
 	u.owner.stats.lost += 1
 	u.swallowed = true
@@ -205,6 +226,8 @@ func id() -> int:
 
 func _take_away(u: Unit) -> void:
 	u.alive = false
+	if Heroes.is_hero(u):
+		heroes.fell(u)
 	_leave_door(u)
 	if u is Aircraft:
 		u.lose_load()
@@ -235,6 +258,8 @@ func add_unit(kind: String, side: Side, cell: Vector2i) -> Unit:
 		u.order = Unit.Order.HARVEST
 	units.append(u)
 	unit_added.emit(u)
+	if Heroes.is_hero(u):
+		hero_came.emit(u)
 	return u
 
 
@@ -365,6 +390,7 @@ func order_move(group: Array[Unit], to: Vector2i, hunt := false) -> void:
 			continue
 		places.append(navs[u.kind].box_at(spot))
 		_leave_door(u)
+		u.plan = {}
 		u.target = null
 		u.order = Unit.Order.HUNT if hunt and u.armed() else Unit.Order.MOVE
 		u.hunt_goal = spot
@@ -404,6 +430,7 @@ func order_attack(group: Array[Unit], what: RefCounted) -> void:
 		if u is Aircraft:
 			u.attack(what)
 			continue
+		u.plan = {}
 		u.order = Unit.Order.ATTACK
 		u.target = what
 		u.think = 0.0
@@ -416,6 +443,7 @@ func order_stop(group: Array[Unit]) -> void:
 			u.halt()
 			continue
 		_leave_door(u)
+		u.plan = {}
 		u.path.clear()
 		u.goal = u.next
 		u.order = Unit.Order.IDLE
@@ -534,6 +562,8 @@ func _step(u: Unit, dt: float) -> void:
 	var on := terrain[u.next.y][u.next.x]
 	if on == "s" and not u.def.foot:
 		speed *= u.trait_of("sand_factor", 0.85)
+	if u.slowed > 0.0:
+		speed *= 1.0 - u.slow_by
 	_turn(u, (goal - u.pos).angle(), dt)
 	var left := u.pos.distance_to(goal)
 	var pace := _pace(u, speed, left)
@@ -1039,7 +1069,8 @@ func _count_power(side: Side) -> void:
 	for b in buildings:
 		if b.side == side:
 			if b.def.power > 0:
-				made += b.def.power * b.hp / b.max_hp()       # damaged plants give less
+				if b.dark <= 0.0:
+					made += b.def.power * b.hp / b.max_hp()       # damaged plants give less
 			else:
 				side.used -= b.def.power
 	side.made = roundi(made)
@@ -1074,6 +1105,8 @@ func start(side: Side, kind: String) -> bool:
 	if not missing(side, kind).is_empty():
 		return false
 	if Catalog.SLABS.has(kind) and not Catalog.paves(side.house) or Catalog.LEVELS.has(kind) and side.level >= Catalog.LEVELS[kind].level:
+		return false
+	if not Catalog.by_yard(kind) and Catalog.units(side.house)[kind].traits.has("hero") and (side.count(kind) > 0 or heroes.why_not_train(side, kind) != ""):
 		return false
 	var line: Array = side.lines[side.line_of(kind)]
 	if Catalog.by_yard(kind):
@@ -1117,6 +1150,9 @@ func _produce(side: Side, dt: float) -> void:
 			for j in line:
 				side.credits += j.paid
 			line.clear()
+			continue
+		makers = makers.filter(func(b): return b.stopped <= 0.0)
+		if makers.is_empty():                # a Face Dancer was here
 			continue
 		var job: Dictionary = line[0]
 		if job.ready:
@@ -1376,9 +1412,21 @@ static func can_hit(def: Dictionary, what: RefCounted) -> bool:
 	return def.shot != "" and _effect(def.shot, what) > 0.0
 
 
-## A hidden soldier is seen by a side that has someone close to it.
+## Does this side see the unit? A hidden soldier only shows to those who have someone close to it.
 func seen(u: Unit, side: Side) -> bool:
-	return u.side == side or not u.hides() or u.seen_by.has(side)
+	return u.side == side or (not u.hides() or u.seen_by.has(side)) and sight.sees(side, u.cell)
+
+
+## Does this side take a Face Dancer for one of its own?
+func fooled(u: Unit, side: Side) -> bool:
+	return not u.guise.is_empty() and u.guise.side == side
+
+
+## How far a unit's weapon reaches. Blades have to get past the body of whatever they hit.
+static func reach_of(def: Dictionary, what: RefCounted) -> float:
+	if def.shot != "blade" or what == null:
+		return def.reach
+	return def.reach + (0.9 if what is Building else 0.75 if what.def.foot else 1.35)
 
 
 func _look_around() -> void:
@@ -1402,19 +1450,19 @@ func _nearest_enemy(side: Side, from: Vector2, reach: float, with_buildings := t
 	for u in units:
 		if u.side != side and not u.carried:
 			var d := u.pos.distance_to(from) + (0.0 if u.armed() else 1.5)
-			if d < best_d and seen(u, side) and (def.is_empty() or can_hit(def, u)):
+			if d < best_d and seen(u, side) and not fooled(u, side) and (def.is_empty() or can_hit(def, u)):
 				best = u
 				best_d = d
 	if not air.is_empty() and not def.is_empty():      # aircraft count within range only: nobody runs after them on foot
 		for a in air:
-			if a.side != side and can_hit(def, a) and a.pos.distance_to(from) <= def.reach:
+			if a.side != side and can_hit(def, a) and a.pos.distance_to(from) <= def.reach and seen(a, side):
 				var d := a.pos.distance_to(from) + (0.0 if a.armed() else 1.5) + (0.0 if _effect(def.shot, a) >= 0.5 else 2.5)
 				if d < best_d:
 					best = a
 					best_d = d
 	if best == null and with_buildings and def.get("shot", "") != "gas":
 		for b in buildings:
-			if b.side != side:
+			if b.side != side and sight.knows(side, b):
 				var d := b.distance_to(from) + (0.0 if b.kind == "rocket_post" else 0.5)
 				if d < best_d:
 					best = b
@@ -1425,21 +1473,30 @@ func _nearest_enemy(side: Side, from: Vector2, reach: float, with_buildings := t
 func _fight(u: Unit, dt: float) -> void:
 	u.reload = maxf(0.0, u.reload - dt)
 	u.fired += dt
-	if not u.armed():
+	if not u.armed() or not u.plan.is_empty():
 		return
-	if u.target is Aircraft and u.order != Unit.Order.ATTACK and not _in_reach(u.pos, u.target, u.def.reach):
+	if not u.guise.is_empty() and u.order != Unit.Order.ATTACK:      # holds still: a shot would give the disguise away
 		u.target = null
-	if u.target and (not u.target.alive or (u.target is Unit and (u.target.side == u.side or not seen(u.target, u.side) or not can_hit(u.def, u.target)))):
+		if u.order != Unit.Order.IDLE and u.parked() and u.cell == u.goal:
+			u.order = Unit.Order.IDLE
+		return
+	if u.target is Aircraft and u.order != Unit.Order.ATTACK and not _in_reach(u.pos, u.target, reach_of(u.def, u.target)):
+		u.target = null
+	if u.target and (not u.target.alive or (u.target is Unit and (u.target.side == u.side or not seen(u.target, u.side) or fooled(u.target, u.side) or not can_hit(u.def, u.target)))):
+		var lost := u.target
 		u.target = null
 		if u.order == Unit.Order.ATTACK:
 			u.order = Unit.Order.IDLE
 			u.path.clear()
+			if sight.on and lost.alive and lost is Unit and lost.side != u.side and not lost.carried and not fooled(lost, u.side):      # out of sight: on to where it was last
+				u.order = Unit.Order.HUNT
+				u.hunt_goal = lost.cell
 	u.think -= dt
 	if u.think <= 0.0:
 		u.think = 0.4
 		match u.order:
 			Unit.Order.ATTACK:
-				if u.target and not _in_reach(u.pos, u.target, u.def.reach) and (u.path.is_empty() or Vector2(u.goal).distance_to(u.target.middle()) > u.def.reach + 1.0):
+				if u.target and not _in_reach(u.pos, u.target, reach_of(u.def, u.target)) and (u.path.is_empty() or Vector2(u.goal).distance_to(u.target.middle()) > u.def.reach + 1.0):
 					var to := _firing_spot(u)
 					if to != u.goal or u.parked():
 						send(u, to)
@@ -1459,11 +1516,14 @@ func _fight(u: Unit, dt: float) -> void:
 							var t := u.tries + 1
 							send(u, u.hunt_goal)
 							u.tries = t
-				elif not _in_reach(u.pos, u.target, u.def.reach) and (u.parked() or u.goal == u.hunt_goal):
+				elif not _in_reach(u.pos, u.target, reach_of(u.def, u.target)) and (u.parked() or u.goal == u.hunt_goal):
 					send(u, _firing_spot(u))
 			Unit.Order.IDLE:
-				if u.def.weapon != "charge" and (u.target == null or not _in_reach(u.pos, u.target, u.def.reach)):
-					u.target = _nearest_enemy(u.side, u.pos, u.def.reach, true, u.def)
+				if u.def.weapon != "charge" and (u.target == null or not _in_reach(u.pos, u.target, reach_of(u.def, u.target))):
+					u.target = _nearest_enemy(u.side, u.pos, u.def.reach if u.def.shot != "blade" else 3.5, true, u.def)
+					if u.target and u.def.shot == "blade":      # steps up to whoever comes close, then goes back to waiting
+						u.order = Unit.Order.HUNT
+						u.hunt_goal = u.cell
 			Unit.Order.MOVE:
 				u.target = _nearest_enemy(u.side, u.pos, u.def.reach, true, u.def) if u.def.weapon != "charge" and (u.def.turret or u.parked()) else null
 				if u.parked() and u.cell == u.goal:
@@ -1484,7 +1544,7 @@ func _fight(u: Unit, dt: float) -> void:
 		else:
 			u.fuse = 0.0
 		return
-	var near := _in_reach(u.pos, u.target, u.def.reach)
+	var near := _in_reach(u.pos, u.target, reach_of(u.def, u.target))
 	if near and u.order in [Unit.Order.ATTACK, Unit.Order.HUNT]:
 		u.path.clear()
 	var angle: float = (u.target.middle() - u.pos).angle()
@@ -1498,6 +1558,8 @@ func _fight(u: Unit, dt: float) -> void:
 	if near and u.reload <= 0.0 and absf(angle_difference(u.aim, angle)) < 0.12:
 		u.reload = u.def.reload * rng.randf_range(0.92, 1.08)
 		u.fired = 0.0
+		u.quiet = 0.0
+		heroes.unmask(u)
 		_shoot(u.side, u.pos, u.target, u.def, 14.0 if u.def.foot else 26.0, 0.25 if u.def.foot else 0.55, u)
 
 
@@ -1565,11 +1627,16 @@ func _shoot(side: Side, from: Vector2, what: RefCounted, def: Dictionary, height
 		shot.to = a + dir * (def.reach + 0.5)
 		shot.flight = (def.reach + 0.5) / speed
 		shot.merge({hit = {by: true}, wide = def.traits.line_width, share = def.traits.friendly_share})
+	elif def.shot == "dart" and def.traits.has("slow_seconds"):
+		shot.slow = def.traits.slow_seconds
+		shot.slow_by = def.traits.slow_share
 	elif def.shot == "gas":
 		shot.seconds = def.traits.convert_seconds
 		shot.rest = def.traits.immune_seconds
 	shot.top = _top_of(what)
 	shots.append(shot)
+	if by and what.side != side:             # the flash gives away who shoots out of the dark
+		sight.flare(what.side, by.pos, 1.5, 2.0)
 	fired.emit(a, shot)
 
 
@@ -1582,6 +1649,15 @@ func _fly(dt: float) -> void:
 	for i in range(shots.size() - 1, -1, -1):
 		var s: Dictionary = shots[i]
 		s.age += dt
+		if not heroes.domes.is_empty():
+			var at: Vector2 = s.from.lerp(s.to, minf(s.age / s.flight, 1.0))
+			if heroes.stops(s, at):
+				shots.remove_at(i)
+				s.to = at
+				s.top = lerpf(s.height, 24.0, minf(s.age / s.flight, 1.0))
+				s.blocked = true
+				landed.emit(s)
+				continue
 		if s.kind == "sonic":
 			_wave(s)
 			if s.age >= s.flight:
@@ -1599,6 +1675,9 @@ func _fly(dt: float) -> void:
 			if s.kind == "gas":
 				_gas(s.target, s)
 			else:
+				if s.has("slow") and s.target is Unit and s.target.def.foot:
+					s.target.slowed = s.slow
+					s.target.slow_by = s.slow_by
 				hurt(s.target, s.damage * _effect(s.kind, s.target), s.side)
 
 
@@ -1693,10 +1772,12 @@ static func _effect(shot: String, what: RefCounted) -> float:
 
 func hurt(what: RefCounted, amount: float, by: Side) -> void:
 	what.hp -= amount
+	if what is Unit:
+		what.quiet = 0.0
 	if what.side != by:
 		under_attack.emit(what.side, what.middle())
 	if what.hp > 0.0 or not what.alive:
-		if what is Unit and not what is Aircraft and what.order == Unit.Order.IDLE and what.armed() and what.def.weapon != "charge" and what.target == null:
+		if what is Unit and not what is Aircraft and what.order == Unit.Order.IDLE and what.armed() and what.def.weapon != "charge" and what.target == null and what.guise.is_empty() and what.plan.is_empty() and what.leap.is_empty():
 			var foe := _nearest_enemy(what.side, what.pos, 10.0, true, what.def)
 			if foe:
 				what.order = Unit.Order.HUNT
@@ -1745,14 +1826,19 @@ func _check_end() -> void:
 func step(dt: float) -> void:
 	time += dt
 	for s in sides:
+		s.radar_off = maxf(0.0, s.radar_off - dt)
 		_count_power(s)
 		_produce(s, dt)
+	heroes.step(dt)
+	sight.step(dt)
 	_looked -= dt
 	if _looked <= 0.0:
 		_looked = 0.2
 		_look_around()
 	for b: Building in buildings.duplicate():
 		b.age += dt
+		b.dark = maxf(0.0, b.dark - dt)
+		b.stopped = maxf(0.0, b.stopped - dt)
 		_guard(b, dt)
 		if b.repairing:
 			var fix := minf(b.max_hp() * 0.04 * dt, b.max_hp() - b.hp)
@@ -1766,6 +1852,9 @@ func step(dt: float) -> void:
 		if not u.alive:
 			continue
 		u.immune = maxf(0.0, u.immune - dt)
+		u.slowed = maxf(0.0, u.slowed - dt)
+		if u.def.traits.has("hero") and heroes.run(u, dt):
+			continue
 		if u.gassed > 0.0:
 			u.gassed -= dt
 			if u.gassed <= 0.0:

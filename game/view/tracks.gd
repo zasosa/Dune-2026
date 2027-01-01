@@ -40,6 +40,9 @@ func _process(dt: float) -> void:
 		if u.def.foot:
 			continue
 		var p := u.shown
+		if u.side != game.me and not game.sees(u.pos):
+			_last.erase(u)
+			continue
 		if not _last.has(u):
 			_last[u] = [p, p, Vector2.ZERO, null, null, 0.0]
 		var l: Array = _last[u]

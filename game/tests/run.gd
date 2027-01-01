@@ -10,7 +10,7 @@ var map: Dictionary
 func _initialize() -> void:
 	map = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/twin_plateaus.json"))
 	var only := OS.get_cmdline_user_args()
-	for name in ["names", "concrete", "unpaved", "crossing", "placement", "economy", "crowded", "production", "battle", "worms", "units", "levels", "air", "carryall", "large"]:
+	for name in ["names", "concrete", "unpaved", "crossing", "placement", "economy", "crowded", "production", "battle", "worms", "units", "levels", "air", "carryall", "heroes", "fog", "large"]:
 		if only.is_empty() or name in only:
 			var t := Time.get_ticks_msec()
 			var problem: String = call("test_" + name)
@@ -33,10 +33,14 @@ func overlap(w: World) -> String:
 static func overlap_in(w: World) -> String:
 	for i in w.units.size():
 		var a := w.units[i]
+		if a.carried or not a.leap.is_empty():       # inside a building, or in the air
+			continue
 		var box: Rect2 = Art.unit_box(a.kind)
 		var ra := Rect2(box.position + Iso.to_screen(a.shown), box.size)
 		for j in range(i + 1, w.units.size()):
 			var b := w.units[j]
+			if b.carried or not b.leap.is_empty():
+				continue
 			var bb: Rect2 = Art.unit_box(b.kind)
 			if ra.intersects(Rect2(bb.position + Iso.to_screen(b.shown), bb.size)):
 				return "%s covers %s at %s" % [a.def.name, b.def.name, a.pos]
@@ -49,6 +53,218 @@ static func overlap_in(w: World) -> String:
 			if World._strips_touch(w.buildings[i].strips, w.buildings[j].strips):
 				return "%s covers %s" % [w.buildings[i].def.name, w.buildings[j].def.name]
 	return ""
+
+
+## What each hero promises on the page the owner approved.
+func test_heroes() -> String:
+	var here := Vector2i(28, 38)
+	# one at a time, and ninety seconds before the next
+	var w := world(1, 9000.0, ["t", "k"])
+	var side := w.sides[0]
+	for kind: String in ["power", "refinery", "power", "barracks"]:
+		var brain := Opponent.new()
+		brain.setup(w, side, "normal")
+		w.add_building(kind, side, brain._find_place(kind))
+	if w.start(side, "muaddib"):
+		return "a hero without yard level 3"
+	side.level = 3
+	side.speed = 1.0
+	var came := []
+	w.hero_came.connect(func(u): came.append(u))
+	if not w.start(side, "muaddib") or w.start(side, "muaddib"):
+		return "the order for a hero"
+	run(w, 32.0)
+	if came.size() != 1 or w.start(side, "muaddib") or w.heroes.why_not_train(side, "muaddib") != "In the battle":
+		return "a second hero, %d came, line %s, power %d/%d, door %s" % [came.size(), side.lines.barracks, side.used, side.made, w.buildings.map(func(b): return [b.kind, b.door])]
+	w.hurt(came[0], 9999.0, w.sides[1])
+	run(w, 88.0)
+	if w.start(side, "muaddib"):
+		return "a new hero after 88 s"
+	run(w, 3.0)
+	if not w.start(side, "muaddib"):
+		return "no new hero after 91 s"
+	# Muad'Dib: warning, then everyone hostile in the circle is gone; worms leave him and his soldiers alone
+	w = bare(["t", "k"])
+	var m := put(w, "muaddib", 0, here)
+	var sand := m.cell
+	for r in range(5, 12):
+		for c in World.ring(m.cell, r):
+			if w.open_sand(c) and w.navs["tank"].open(c) and sand == m.cell:
+				sand = c
+	var tank := put(w, "tank", 1, sand)
+	var own := put(w, "rifleman", 0, sand + Vector2i(1, 1))
+	var far := put(w, "tank", 1, tank.cell + Vector2i(4, 0))
+	for u in [tank, far, own, m]: u.reload = 999.0
+	if w.heroes.use(m, tank.cell) != "" or w.heroes.calls.size() != 1:
+		return "no worm came: %s" % w.heroes.why_not(m, tank.cell)
+	if w.heroes.use(m, tank.cell) == "":
+		return "two worms at once"
+	var spot := w.heroes.calls[0].pos
+	run(w, 3.9)
+	if not tank.alive:
+		return "the worm struck without the full warning"
+	own.pos = spot + Vector2(0.5, 0.5)
+	own.cell = Vector2i(own.pos.floor())
+	run(w, 2.0)
+	if tank.alive or not tank.swallowed or not own.alive or not far.alive or not w.heroes.calls.is_empty() and w.heroes.calls[0].state == Worm.State.CALLED:
+		return "called worm: tank %s, own soldier %s, tank further off %s" % [tank.alive, own.alive, far.alive]
+	var rock: Vector2i = w.buildings[0].cell
+	m.wait = 0.0
+	if w.heroes.use(m, rock) == "":
+		return "a worm in the rock"
+	var ear := Worm.new()
+	ear.setup(w, 9.0)
+	own = put(w, "rifleman", 0, m.cell + Vector2i(1, 1))
+	var lone := put(w, "rifleman", 0, far.cell + Vector2i(6, 0))
+	if ear.hears(m) > 0.0 or ear.hears(own) > 0.0 or (w.on_sand(lone.cell) and lone.pos.distance_to(m.pos) > 4.0 and ear.hears(lone) <= 0.0):
+		return "whom the worm hears around Muad'Dib"
+	# he walks there first when the spot is too far away
+	m.wait = 0.0
+	var away := sand
+	for r in range(14, 18):
+		for c in World.ring(m.cell, r):
+			if w.open_sand(c) and away == sand: away = c
+	w.heroes.use(m, away)
+	if w.heroes.calls.any(func(c): return c.state == Worm.State.CALLED):
+		return "a worm from %.0f tiles" % Vector2(away - m.cell).length()
+	run(w, 9.0)
+	if m.wait <= 0.0:
+		return "he never got close enough: %s, plan %s" % [m.cell, m.plan]
+	# Feyd: kills a soldier at once, wounds a vehicle, lands on free ground, and his darts slow soldiers
+	w = bare(["k", "i"])
+	var f := put(w, "feyd", 0, here)
+	var man := put(w, "rocketeer", 1, here + Vector2i(4, 0))
+	for u in [f, man]: u.reload = 999.0
+	f.hp = 100.0
+	if w.heroes.use(f, man) != "":
+		return "no leap"
+	for i in int(1.0 / DT):
+		w.step(DT)
+		var o := overlap(w)
+		if o != "":
+			return o
+	if man.alive or absf(f.hp - 180.0) > 1.0 or f.wait > 12.0 or f.wait < 10.0:
+		return "leap on a soldier: alive %s, health %.0f, wait %.1f" % [man.alive, f.hp, f.wait]
+	var big := put(w, "tank", 1, f.cell + Vector2i(3, 0))
+	big.hp = 400.0
+	big.reload = 999.0
+	f.wait = 0.0
+	w.heroes.use(f, big)
+	run(w, 1.0)
+	if not big.alive or absf(big.hp - 50.0) > 6.0 or f.wait < 23.0:
+		return "leap on a tank: %.0f left, wait %.1f" % [big.hp, f.wait]
+	var runner := put(w, "rifleman", 1, f.cell + Vector2i(0, 3))
+	runner.hp = 999.0
+	big.hp = 0.0
+	w._take_away(big)
+	f.reload = 0.0
+	run(w, 1.5)
+	if runner.slowed <= 0.0:
+		return "the dart does not slow"
+	# Duncan: shots from outside stop, his own go out, whoever walks in fights on; the sword kills a soldier at once
+	w = bare(["i", "k"])
+	var d := put(w, "duncan", 0, here)
+	var guard := put(w, "tank", 0, here + Vector2i(1, 1))
+	var foe := put(w, "tank", 1, here + Vector2i(5, 0))
+	foe.hp = 9999.0
+	d.reload = 999.0
+	w.order_attack([foe] as Array[Unit], guard)
+	w.order_attack([guard] as Array[Unit], foe)
+	w.heroes.use(d)
+	run(w, 7.0)
+	if guard.hp < guard.max_hp() or foe.hp >= 9999.0:
+		return "shield: own tank %.0f, enemy lost %.0f" % [guard.hp, 9999.0 - foe.hp]
+	run(w, 4.0)
+	if guard.hp >= guard.max_hp():
+		return "the shield never ends"
+	w = bare(["i", "k"])
+	d = put(w, "duncan", 0, here)
+	man = put(w, "rifleman", 1, here + Vector2i(3, 0))
+	man.reload = 999.0
+	run(w, 5.0)
+	if man.alive:
+		return "Duncan leaves a soldier alone who stands %.1f away" % man.pos.distance_to(d.pos)
+	big = put(w, "tank", 1, d.cell + Vector2i(4, 0))
+	big.reload = 999.0
+	w.order_attack([d] as Array[Unit], big)
+	run(w, 20.0)
+	if big.alive:
+		return "Duncan cannot reach a tank, it has %.0f left, %.1f away" % [big.hp, big.pos.distance_to(d.pos)]
+	var hall := w.add_building("power", w.sides[1], w.buildings[1].cell + Vector2i(-5, 0)) if w.why_not("power", w.sides[1], w.buildings[1].cell + Vector2i(-5, 0)) == "" else w.buildings[1]
+	var full := hall.hp
+	w.order_attack([d] as Array[Unit], hall)
+	run(w, 40.0)
+	if hall.hp >= full:
+		return "Duncan cannot hit a building, he is %.1f away" % hall.distance_to(d.pos)
+	# the Face Dancer: ignored in disguise, found out by posts and heroes, and what happens in each building
+	w = bare(["v", "k"])
+	var x := put(w, "dancer", 0, here)
+	man = put(w, "rifleman", 1, here + Vector2i(3, 0))
+	guard = put(w, "tank", 1, here + Vector2i(5, 1))
+	for u in [x, man, guard]: u.reload = 1.0
+	if w.heroes.use(x, man) != "" or x.guise.is_empty():
+		return "no disguise"
+	run(w, 4.0)
+	if x.hp < x.max_hp() or x.guise.is_empty() or man.hp < man.max_hp():
+		return "the disguise does not hold: health %.0f" % x.hp
+	w.order_attack([x] as Array[Unit], man)
+	run(w, 2.0)
+	if not x.guise.is_empty() or x.hp >= x.max_hp():
+		return "a shot does not end the disguise"
+	w = bare(["v", "k"])
+	x = put(w, "dancer", 0, here)
+	var theirs := put(w, "feyd", 1, here + Vector2i(9, 0))
+	theirs.reload = 999.0
+	x.guise = {side = w.sides[1], kind = "rifleman"}
+	run(w, 0.5)
+	if x.guise.is_empty():
+		return "found out from afar"
+	w.order_move([x] as Array[Unit], theirs.cell + Vector2i(-3, 0))
+	run(w, 5.0)
+	if not x.guise.is_empty():
+		return "a hero does not see through the disguise"
+	w = bare(["v", "k"])
+	var foes: Side = w.sides[1]
+	foes.credits = 4000.0
+	for kind: String in ["power", "refinery", "barracks", "works", "radar"]:
+		var ai := Opponent.new()
+		ai.setup(w, foes, "normal")
+		var at := ai._find_place(kind)
+		if at.x < 0:
+			return "no place for " + kind
+		var b := w.add_building(kind, foes, at)
+		w.units.assign(w.units.filter(func(u): return u.kind != "harvester"))
+		x = put(w, "dancer", 0, here)
+		w._count_power(foes)
+		var made := foes.made
+		if w.heroes.order_enter(x, b) != "":
+			return "cannot enter a " + b.def.name
+		var t := 0.0
+		while x.hideout == null and t < 40.0:
+			w.step(DT)
+			t += DT
+		if x.hideout == null:
+			return "never got into the %s, %.1f away" % [b.def.name, b.distance_to(x.pos)]
+		w.step(DT)
+		var worked: bool = {"power": foes.made < made, "refinery": foes.credits == 3500.0 and w.sides[0].credits == 500.0, "barracks": b.stopped > 29.0, "works": b.stopped > 29.0, "radar": foes.radar_off > 29.0}[kind]
+		if not worked:
+			return "nothing happened in the " + b.def.name
+		run(w, 5.5)
+		if x.hideout or x.carried or not x.guise.is_empty() or w.heroes.why_not_enter(x, b) == "":
+			return "after the %s" % b.def.name
+		var o := overlap(w)
+		if o != "":
+			return o
+		w._take_away(x)
+	# out of a fight they heal
+	x = put(w, "dancer", 0, Vector2i(12, 30))
+	x.hp = 100.0
+	x.quiet = 0.0
+	run(w, 9.5)
+	if x.hp > 100.0:
+		return "heals too early"
+	run(w, 10.6)
+	return "pass" if absf(x.hp - 130.0) < 3.0 else "healed to %.0f" % x.hp
 
 
 static var _images := {}
@@ -70,7 +286,7 @@ static func _pixels_touch(u: Unit, b: Building) -> bool:
 		if not art.sheets.has(part):
 			continue
 		var s: Dictionary = art.sheets[part]
-		var im := _image("res://art/units/%s_%s_%s.png" % [u.owner.house, u.kind, part])
+		var im := _image("res://art/units/%s_%s.png" % [Art.unit_key(u.owner.house, u.kind), part])
 		var f := UnitView.frame_of(u.aim if part == "turret" else u.facing, 32)
 		if u.def.foot:
 			f = 8 + posmod(-UnitView.frame_of(u.facing, 8), 8) * 6
@@ -738,6 +954,99 @@ func run(w: World, seconds: float) -> void:
 
 
 ## Two computer players fight each other for up to 20 minutes.
+## Fog of war: who sees what, what is remembered, and computer players that have to find each other first.
+func test_fog() -> String:
+	var w := World.new()
+	w.sight.on = true
+	w.setup(map, ["v", "k"], 2000.0, 1)
+	var me := w.sides[0]
+	var foe := w.sides[1]
+	var yard: Building = w.buildings.filter(func(b): return b.side == foe)[0]
+	if w.sight.knows(me, yard) or not w.sight.sees(me, w.buildings[0].cell) or w.sight.uncovered(me, yard.cell):
+		return "the start is not dark"
+	var guard := w.units.filter(func(u): return u.side == foe and u.def.foot)[0] as Unit
+	if w.seen(guard, me):
+		return "a unit in the dark is seen"
+	var eye := w.add_unit("rifleman", me, w.free_cell("rifleman", yard.cell + Vector2i(6, 1)))
+	eye.hp = 90000.0
+	_run(w, 0.5)
+	if not w.sight.knows(me, yard) or not w.sight.uncovered(me, yard.cell):
+		return "a scout finds nothing"
+	w._take_away(eye)
+	_run(w, 2.6)
+	if w.sight.sees(me, yard.cell) or not w.sight.uncovered(me, yard.cell) or not w.sight.knows(me, yard):
+		return "what was seen once is not remembered"
+	var hut := w.add_building("power", foe, yard.cell + Vector2i(0, 5))
+	_run(w, 0.5)
+	if w.sight.knows(me, hut) or w.sight.enemy_buildings(me).size() != 1:
+		return "a new building in the dark is known"
+	hut.known_by[me] = true
+	w.remove_building(hut)
+	if w.sight.enemy_buildings(me).size() != 2:
+		return "a building that fell in the dark is forgotten at once"
+	# a shot out of the dark gives the shooter away for a moment
+	var mine := w.units.filter(func(u): return u.side == me and u.def.foot)[0] as Unit
+	w._shoot(foe, guard.pos, mine, guard.def, 14.0, 0.2, guard)
+	_run(w, 0.3)
+	if not w.seen(guard, me):
+		return "a shot does not give the shooter away"
+	_run(w, 3.0)
+	if w.seen(guard, me):
+		return "the flash never fades"
+	# the Face Dancer in a radar lends their eyes for half a minute
+	var post := w.add_building("radar", foe, yard.cell + Vector2i(0, 5))
+	post.known_by[me] = true
+	var d := w.add_unit("dancer", me, w.free_cell("dancer", post.cell + Vector2i(-1, 1)))
+	w.heroes._enter(d, post)
+	_run(w, 1.0)
+	if not w.seen(guard, me) or foe.radar_off > 0.0:
+		return "the tapped radar shows nothing"
+	_run(w, 32.0)
+	if w.sight.spying(me) > 0.0:
+		return "the radar stays tapped"
+	# Muad'Dib needs ground that was uncovered before
+	var f := World.new()
+	f.sight.on = true
+	f.setup(map, ["t", "k"], 2000.0, 1)
+	var u := f.add_unit("muaddib", f.sides[0], f.free_cell("muaddib", f.buildings[0].door))
+	var dark := Vector2i(-1, -1)
+	for c in World.tiles_of(Rect2i(0, 0, f.size, f.size)):
+		if f.open_sand(c) and not f.sight.uncovered(f.sides[0], c):
+			dark = c
+			break
+	if f.heroes.why_not(u, dark) != "Choose sand you have explored":
+		return "a worm can be called into the unknown"
+	# two computer players in the dark
+	w = World.new()
+	w.sight.on = true
+	w.setup(map, ["i", "t"], 2000.0, 4)
+	var a := Opponent.new()
+	var b := Opponent.new()
+	a.setup(w, w.sides[0], "easy")
+	b.setup(w, w.sides[1], "hard")
+	var met := 0.0
+	var began := Time.get_ticks_msec()
+	for i in int(1500 / DT):
+		w.step(DT)
+		a.step(DT)
+		b.step(DT)
+		if met == 0.0 and w.sight.enemy_buildings(w.sides[1]).size() > 0:
+			met = w.time
+		if i % 30 == 0:
+			var o := overlap(w)
+			if o != "":
+				return "%s after %.0f s" % [o, w.time]
+		if w.over:
+			break
+	print("     found the enemy after %.0f s, %s after %.0f s, %.2f ms a step" % [met, "won" if w.over else "not over", w.time, (Time.get_ticks_msec() - began) / (w.time / DT)])
+	return "pass" if w.over and met > 0.0 else "nobody won in the dark"
+
+
+func _run(w: World, seconds: float) -> void:
+	for i in int(seconds / DT):
+		w.step(DT)
+
+
 func test_battle() -> String:
 	var w := world(4, 2000.0)
 	var a := Opponent.new()
@@ -761,7 +1070,7 @@ func test_battle() -> String:
 
 
 ## Every start place of the large maps must be good for a base that earns money, and connected to the others.
-## MAP=name in the environment tests one map only, so several can run side by side.
+## MAP=name in the environment tests one map only, so several can run side by side. FOG=1 plays it with fog of war.
 func test_large() -> String:
 	var one := OS.get_environment("MAP")
 	var found := ""
@@ -780,6 +1089,7 @@ func test_large() -> String:
 
 func large(m: Dictionary, places: Array) -> String:
 	var w := World.new()
+	w.sight.on = OS.get_environment("FOG") != ""
 	w.setup(m, ["t", "k", "i", "v"], 2000.0, 3, places)
 	var built := [["yard"], ["yard"], ["yard"], ["yard"]]        # also what was lost again in battle
 	w.building_added.connect(func(b): built[b.side.index].append(b.kind))

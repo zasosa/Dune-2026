@@ -15,7 +15,17 @@ static func all() -> Dictionary:
 
 
 static func unit(house: String, kind: String) -> Dictionary:
-	return all().units["%s_%s" % [house, kind]]
+	return all().units[unit_key(house, kind)]
+
+
+## Soldiers that lend heroes their pictures until those are painted.
+const UNIT_STAND_IN := {"muaddib": "fedaykin", "feyd": "rocketeer", "duncan": "rifleman", "dancer": "saboteur"}
+
+
+static func unit_key(house: String, kind: String) -> String:
+	if not all().units.has("%s_%s" % [house, kind]) and UNIT_STAND_IN.has(kind):
+		kind = UNIT_STAND_IN[kind]
+	return "%s_%s" % [house, kind]
 
 
 static func building(house: String, kind: String) -> Dictionary:
@@ -64,6 +74,12 @@ static func icon(house: String, kind: String) -> Texture2D:
 	if not ResourceLoader.exists("res://art/%s.png" % path):
 		path = "icons/%s_%s" % [house, {"level2": "yard", "level3": "yard", "airfield": "works"}.get(kind, "harvester")]
 	return texture(path)
+
+
+## Picture on the button of a hero's power; the hero's own until there is one.
+static func power_icon(house: String, kind: String) -> Texture2D:
+	var path := "icons/%s_%s_power" % [house, kind]
+	return texture(path) if ResourceLoader.exists("res://art/%s.png" % path) else icon(house, kind)
 
 
 ## Screen box a unit can fill in any facing, relative to the point it stands on. The same for all houses.

@@ -20,18 +20,76 @@ var dig := 0.0                        ## phase of the scoop
 var _rock_speed := 0.0
 var _speed := 0.0
 var _fired := 9.0
+var _face: Array = []                 ## house and kind it is drawn as
+var pose_age := -1.0                  ## seconds into the gesture of a power, below 0 when there is none
+var pose_hold := 0.0
 
 
 func setup(u: Unit) -> void:
 	unit = u
-	art = Art.unit(u.side.house, u.kind)
-	for part: String in art.sheets:
-		var s: Dictionary = art.sheets[part]
-		look[part] = [Art.texture("units/%s_%s_%s" % [u.side.house, u.kind, part]), Vector2(s.size[0], s.size[1]), Vector2(s.offset[0], s.offset[1]), int(s.cols), float(s.get("zoom", 1))]
-	steps = int(art.get("facings", 8 if u.def.foot else 32))
+	_dress(u.side.house, u.kind)
 	hull = u.facing
 	gun = u.aim
 	position = Iso.to_screen(u.at())
+
+
+func _dress(house: String, kind: String) -> void:
+	art = Art.unit(house, kind)
+	look = {}
+	for part: String in art.sheets:
+		var s: Dictionary = art.sheets[part]
+		look[part] = [Art.texture("units/%s_%s" % [Art.unit_key(house, kind), part]), Vector2(s.size[0], s.size[1]), Vector2(s.offset[0], s.offset[1]), int(s.cols), float(s.get("zoom", 1))]
+	steps = int(art.get("facings", 8 if unit.def.foot else 32))
+	_face = [house, kind]
+
+
+## The Face Dancer takes on a stolen face once the hand has passed over the mask. Its owner sees a green edge.
+func _masquerade() -> void:
+	var want: Array = [unit.guise.side.house, unit.guise.kind] if not unit.guise.is_empty() else [unit.owner.house, unit.kind]
+	if want != _face and (unit.guise.is_empty() or pose_age < 0.0 or pose_age > _pose_time("start")):
+		_dress(want[0], want[1])
+		pose_age = -1.0
+		material = null
+		if not unit.guise.is_empty() and unit.side == player:
+			material = ShaderMaterial.new()
+			material.shader = preload("res://view/outline.gdshader")
+
+
+## The gesture that goes with a hero's power: start once, hold for a while, then the end.
+func pose(hold: float) -> void:
+	if look.has("power"):
+		pose_age = 0.0
+		pose_hold = hold
+
+
+func _pose_time(part: String) -> float:
+	return art.power.get(part, []).size() / float(art.power.fps) if art.has("power") else 0.0
+
+
+func _power_frame() -> int:
+	var p: Dictionary = art.power
+	var n := int(look.power[3])
+	var list: Array = p.start
+	var i := int(pose_age * p.fps)
+	if i >= list.size():
+		var held := pose_age - _pose_time("start")
+		if held < pose_hold and not p.get("hold", []).is_empty():
+			list = p.hold
+			i = int(held * p.fps) % list.size()
+		elif held < pose_hold:
+			i = list.size() - 1
+		else:
+			list = p.get("end", [])
+			i = int((held - pose_hold) * p.fps)
+			if i >= list.size():
+				pose_age = -1.0
+				return -1
+	return frame_of(hull, steps) * n + int(list[i])
+
+
+## How high a leaping hero is, in pixels.
+func lift() -> float:
+	return sin(clampf(unit.leap.age / Heroes.LEAP, 0.0, 1.0) * PI) * 78.0 if not unit.leap.is_empty() else 0.0
 
 
 ## Pulled down by a worm.
@@ -48,6 +106,8 @@ func _show(dt: float) -> void:
 	var clear := 1.0
 	if unit.hides() and player:
 		clear = 0.55 if unit.side == player else (1.0 if unit.seen_by.has(player) else 0.0)
+	if player and unit.side != player and game and not game.world.sight.sees(player, unit.cell):
+		clear = 0.0
 	modulate.a = move_toward(modulate.a, clear, dt * 3.0)
 	visible = modulate.a > 0.01
 	var tint := Color.WHITE
@@ -62,6 +122,13 @@ func _process(dt: float) -> void:
 		return
 	_show(dt)
 	position = Iso.to_screen(unit.at())
+	if unit.def.traits.get("power", "") == "disguise":
+		_masquerade()
+	if pose_age >= 0.0:
+		pose_age += dt
+		if unit.moving() or (unit.fired < 0.3 and unit.fired < _fired):
+			pose_age = -1.0
+	z_index = 40 if not unit.leap.is_empty() else 0
 	var soft := 1.0 - exp(-dt / 0.07)
 	var to := unit.facing
 	if not look.has("turret") and not unit.def.foot and unit.parked() and unit.armed():
@@ -115,6 +182,8 @@ func _soldier_frame() -> int:
 		var busy: float = unit.fuse if unit.fuse > 0.0 else unit.def.traits.get("thump_seconds", 0.0) - unit.planted if unit.planted > 0.0 else -1.0
 		if busy >= 0.0 and art.fire.size() > 3:        # kneels and sets the device down
 			return at + int(art.fire[mini(int(busy * 10.0), art.fire.size() - 1)])
+		if unit.def.shot == "blade" and unit.fired < art.fire.size() / 14.0:
+			return at + int(art.fire[mini(int(unit.fired * 14.0), art.fire.size() - 1)])
 		if unit.fired < 0.36:                # one picture, or kick, settle and aim
 			return at + int(art.fire[(1 + int(unit.fired / 0.12)) % 3 if art.fire.size() == 3 else 0])
 		if unit.target:                      # aims
@@ -152,7 +221,8 @@ func draw_shadow(on: CanvasItem) -> void:
 	if _device(on, "thumper_planted_shadow"):
 		return
 	if unit.def.foot:
-		_part(on, "body_shadow", _soldier_frame())
+		var f := _power_frame() if pose_age >= 0.0 and look.has("power_shadow") else -1
+		_part(on, "power_shadow" if f >= 0 else "body_shadow", f if f >= 0 else _soldier_frame())
 		return
 	_part(on, "body_shadow", frame_of(hull, steps))
 	if look.has("turret_shadow"):
@@ -197,7 +267,8 @@ func _draw() -> void:
 	if _device(self, "thumper_planted"):
 		return
 	if unit.def.foot:
-		_part(self, "body", _soldier_frame())
+		var f := _power_frame() if pose_age >= 0.0 and look.has("power") else -1
+		_part(self, "power" if f >= 0 else "body", f if f >= 0 else _soldier_frame(), Vector2(0, -lift() / art.scale))
 		return
 	var ahead := Iso.to_screen(Vector2.from_angle(hull)).normalized() * rock
 	_part(self, "body", frame_of(hull, steps), ahead * 0.6)

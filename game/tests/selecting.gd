@@ -6,6 +6,7 @@ var g: Game
 
 
 func _initialize() -> void:
+	RenderingServer.render_loop_enabled = false      # drawing without a graphics card is too slow for a double-click; nothing here needs it
 	change_scene_to_file("res://main.tscn")
 	await frames(5)
 	current_scene.start("i", 1, "easy", "twin_plateaus", false)
@@ -59,6 +60,7 @@ func _initialize() -> void:
 	await drag(all.position, all.end, true)
 	check("box with Shift adds", mine.slice(0, 4))
 	await key(KEY_1, true)
+	await wait(0.5)
 	await click(at(tanks[0]))
 	check("click after a group is set", [tanks[0]])
 	await key(KEY_1)

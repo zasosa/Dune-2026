@@ -44,6 +44,19 @@ var tries := 0
 var hold := 0.0                      ## stays aside this long before driving on
 var fuss := 0                        ## how often it was held up since the last order
 var think := 0.0
+var slowed := 0.0                     ## seconds a poisoned dart still slows it
+var slow_by := 0.0                    ## share of its speed it loses meanwhile
+# heroes
+var wait := 0.0                       ## seconds until the power can be used again
+var door_wait := 0.0                  ## the same for entering buildings
+var quiet := 99.0                     ## seconds since it last fought
+var plan := {}                        ## power or building it is walking to: {what} or {enter}
+var plan_think := 0.0
+var shield := 0.0                     ## seconds the shield stays up
+var leap := {}                        ## while in the air: from, to, age, prey
+var guise := {}                       ## whom it looks like: side, kind
+var hideout: Building                 ## building it is in
+var inside := 0.0                     ## seconds left in there
 # harvester
 var lift: Unit                        ## the carryall that comes for it
 var held := false                     ## stands still so that the carryall can take it

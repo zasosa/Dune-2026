@@ -43,6 +43,8 @@ var search := {}                       ## the hunt for a building site, spread o
 var site := {}                         ## {kind, cell, laid}: chosen place that is being paved
 var slab_at := Vector2i(-1, -1)
 var failed := {}                       ## kind: how often no place was found
+var scout: Unit                        ## fog of war: whoever looks for the enemy
+var scout_wait := 0.0
 var skip := {}                         ## kind: time until which it is not tried again for lack of room
 
 
@@ -81,6 +83,8 @@ func step(dt: float) -> void:
 	_train()
 	_fight()
 	_thump()
+	_lead()
+	_look_for_enemies()
 	for b in world.buildings:
 		if b.side == side and b.hp < b.max_hp() * 0.6 and side.credits > 500:
 			b.repairing = true
@@ -142,7 +146,9 @@ func _build() -> void:
 
 ## Two for each enemy airfield and one for each armed aircraft.
 func _air_threat() -> int:
-	var fields := world.buildings.filter(func(b): return b.side != side and b.kind == "airfield").size()
+	var fields := world.buildings.filter(func(b): return b.side != side and b.kind == "airfield" and world.sight.knows(side, b)).size()
+	if world.sight.on:
+		return fields * 2 + world.sight.air_seen.get(side, {}).keys().filter(func(a): return a.alive).size()
 	return 0 if fields == 0 and world.air.is_empty() else fields * 2 + world.air.filter(func(a): return a.side != side and a.armed()).size()
 
 
@@ -262,6 +268,9 @@ func _train() -> void:
 			world.start(side, "harvester")
 		elif mine.size() < 34 and not saving:
 			world.start(side, _pick(VEHICLES))
+	var hero := Heroes.hero_of(side.house)
+	if side.level >= 3 and side.lines["barracks"].size() < 1 and side.credits > 1100 and mine.size() >= 6 and world.start(side, hero):
+		return
 	if side.lines["barracks"].size() < 1 and mine.size() < 30 and side.credits > 250 and not saving:
 		var kind := _pick(SOLDIERS)
 		if kind != "thumper" or (level.wary and side.count(kind) == 0 and not mine.any(func(u): return u.kind == kind)):
@@ -282,9 +291,13 @@ func _thump() -> void:
 	for u: Unit in world.units.filter(func(u): return u.side == side and u.def.traits.has("calls_worm") and u.planted <= 0.0):
 		var prey: Unit = null
 		for o in world.units:
-			if o.side != side and o.kind == "harvester" and o.job in ["go", "fill"] and world.on_sand(o.cell) and (prey == null or o.pos.distance_to(u.pos) < prey.pos.distance_to(u.pos)):
+			if o.side != side and o.kind == "harvester" and o.job in ["go", "fill"] and world.on_sand(o.cell) and world.seen(o, side) and (prey == null or o.pos.distance_to(u.pos) < prey.pos.distance_to(u.pos)):
 				prey = o
 		if prey == null:
+			if world.sight.on and u.parked():      # waits where their harvesters should come
+				var field := _their_field()
+				if field.x >= 0 and u.pos.distance_to(Iso.center(field)) > 4.0:
+					world.order_move([u] as Array[Unit], field)
 			continue
 		if prey.pos.distance_to(u.pos) < 4.0:
 			if not u.parked():
@@ -299,7 +312,7 @@ func _fight() -> void:
 	var idle: Array[Unit] = []
 	var army := 0
 	for u in world.units:
-		if u.side == side and u.armed():
+		if u.side == side and u.armed() and not u.def.traits.get("power", "") == "disguise":
 			army += 1
 			if u.order == Unit.Order.IDLE:
 				idle.append(u)
@@ -314,19 +327,104 @@ func _fight() -> void:
 	var goal := _target()
 	if goal.x >= 0:
 		world.order_move(idle, goal, true)
+		if world.sight.on and world.sight.enemy_buildings(side).is_empty():      # only a guess: soon the next one
+			next_wave = world.time + minf(level.gap, 60.0)
+
+
+## The hero: uses the power, walks home when badly hurt. On the hardest level its army leaves a worm's circle.
+func _lead() -> void:
+	var u := world.heroes.living(side)
+	if u and u.side == side:
+		if world.heroes.power_of(u) == "disguise":
+			HeroBrain.sneak(world, u, side_home() + Vector2i(1, 5))
+		else:
+			if u.hp < u.max_hp() * 0.35 and u.quiet < 3.0 and u.order != Unit.Order.MOVE and u.leap.is_empty() and Vector2(u.cell - side_home()).length() > 10.0:
+				world.order_move([u] as Array[Unit], side_home() + Vector2i(1, 5))
+			HeroBrain.think(world, u)
+	if level.first > 200.0:
+		return
+	for w in world.heroes.calls:
+		if w.state != Worm.State.CALLED or w.caller == side:
+			continue
+		for o in world.units.duplicate():
+			if o.side == side and not o.carried and not o.moving() and o.pos.distance_to(w.pos) < w.wide + 0.5:
+				if o.kind == "harvester":
+					world.to_rock(o)
+				else:
+					var out: Vector2 = (o.pos - w.pos + Vector2(0.01, 0.0)).normalized() * 4.0
+					world.order_move([o] as Array[Unit], Vector2i((w.pos + out).floor()), o.order == Unit.Order.HUNT)
 
 
 func _target() -> Vector2i:
 	var home := Vector2(side_home())
 	var best := Vector2i(-1, -1)
 	var best_d := INF
-	for b in world.buildings:
+	for b: Building in world.sight.enemy_buildings(side):
 		if b.side != side:
 			var d := b.middle().distance_to(home) * world.rng.randf_range(0.8, 1.2)
 			if d < best_d:
 				best_d = d
 				best = Vector2i(b.middle().floor())
-	return best
+	return best if best.x >= 0 or not world.sight.on else _unexplored()
+
+
+## Fog of war: the nearest start place nobody of ours has looked at yet, after that any corner of the map.
+func _unexplored() -> Vector2i:
+	var home := Vector2(side_home())
+	var best := Vector2i(-1, -1)
+	var best_d := INF
+	for p: Array in world.map.start:
+		var c := Vector2i(int(p[0]), int(p[1])) + Vector2i.ONE
+		var d := Vector2(c).distance_to(home)
+		if not world.sight.uncovered(side, c) and d < best_d:
+			best = c
+			best_d = d
+	if best.x >= 0:
+		return best
+	for i in 60:
+		var c := Vector2i(world.rng.randi_range(4, world.size - 5), world.rng.randi_range(4, world.size - 5))
+		if world.terrain[c.y][c.x] in ["r", "s"] and not world.sight.uncovered(side, c):
+			return c
+	for i in 20:                           # all seen once: go round again
+		var c := Vector2i(world.rng.randi_range(4, world.size - 5), world.rng.randi_range(4, world.size - 5))
+		if world.terrain[c.y][c.x] in ["r", "s"] and not world.sight.sees(side, c):
+			return c
+	return Vector2i(-1, -1)
+
+
+## Fog of war: one fast unit looks for the enemy until a building of theirs is known.
+func _look_for_enemies() -> void:
+	if not world.sight.on or world.time < 45.0:
+		return
+	if scout and (not scout.alive or scout.side != side):
+		scout = null
+		scout_wait = world.time + 40.0
+	if not world.sight.enemy_buildings(side).is_empty():
+		if scout:
+			world.order_move([scout] as Array[Unit], side_home() + Vector2i(1, 5))
+			scout = null
+		return
+	if scout == null:
+		if world.time < scout_wait:
+			return
+		for u in world.units:
+			if u.side == side and u.armed() and u.order == Unit.Order.IDLE and not Heroes.is_hero(u) and (scout == null or u.def.speed > scout.def.speed):
+				scout = u
+	if scout and scout.parked():
+		var to := _unexplored()
+		if to.x >= 0:
+			world.order_move([scout] as Array[Unit], to)
+
+
+## Spice next to a refinery of the enemy that we know of.
+func _their_field() -> Vector2i:
+	for b: Building in world.sight.enemy_buildings(side):
+		if b.kind == "refinery":
+			for r in range(1, 18):
+				for c in World.ring(b.cell, r):
+					if world.ember.get(c, 0.0) > 0.0 and world.sight.uncovered(side, c):
+						return c
+	return Vector2i(-1, -1)
 
 
 func side_home() -> Vector2i:

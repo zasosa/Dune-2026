@@ -23,6 +23,8 @@ func _process(dt: float) -> void:
 
 func _draw() -> void:
 	for a in game.world.air:
+		if not game.world.seen(a, game.me):
+			continue
 		var mine := a.side == game.me
 		if game.selected.has(a) or game.hovered == a or a.hp < a.max_hp() * 0.99 or (mine and a.max_ammo() > 0 and a.ammo < a.max_ammo()):
 			var at: Vector2 = game.unit_views[a].middle_on_screen() + Vector2(-26, Art.unit_box(a.kind).position.y - 7)
@@ -45,6 +47,8 @@ func _draw() -> void:
 		if u.gassed > 0.0 and (u.side == game.me or u.owner == game.me):
 			_bar(Iso.to_screen(u.at()) + Vector2(-26, Art.unit_box(u.kind).position.y - 1), 52.0, u.gassed / 12.0, Color(0.55, 1.0, 0.35))
 	for b in game.world.buildings:
+		if not game.world.sight.sees_building(game.me, b):
+			continue
 		var on := game.chosen == b or game.hovered == b
 		if on or b.hp < b.max_hp() * 0.99 or b.repairing:
 			var w: float = 60.0 * b.def.foot.x
@@ -54,7 +58,9 @@ func _draw() -> void:
 			if b.rally.x >= 0:
 				draw_dashed_line(Iso.center_on_screen(b.door) if b.door.x >= 0 else Iso.to_screen(b.middle()), Iso.center_on_screen(b.rally), Color(0.7, 1, 0.6, 0.8), 2.0, 9.0)
 				draw_circle(Iso.center_on_screen(b.rally), 5.0, Color(0.7, 1, 0.6))
-		if b.repairing:
+		if b.dark > 0.0 or b.stopped > 0.0:
+			_text(b.bounds.get_center(), ("No power for %d s" if b.dark > 0.0 else "Stopped for %d s") % ceili(maxf(b.dark, b.stopped)), Color(1.0, 0.6, 0.4))
+		elif b.repairing:
 			_text(b.bounds.get_center(), "Repairing", Color(0.7, 1, 0.6))
 	for p in pulses:
 		var t: float = p[2] / 0.5
@@ -71,7 +77,12 @@ func _draw() -> void:
 	if game.placing != "":
 		_draw_site()
 	elif game.tool != "":
-		_text(get_global_mouse_position() + Vector2(0, -24), {"attack": "Attack here", "sell": "Click a building to sell it", "repair": "Click a building to repair it"}[game.tool], Color(1, 0.85, 0.6))
+		_text(get_global_mouse_position() + Vector2(0, -24), {"attack": "Attack here", "sell": "Click a building to sell it", "repair": "Click a building to repair it", "power": _aim()}[game.tool], Color(1, 0.85, 0.6))
+
+
+func _aim() -> String:
+	var u := game.world.heroes.living(game.me)
+	return PowerButton.AIMS.get(game.world.heroes.power_of(u), "") if u else ""
 
 
 func _draw_site() -> void:

@@ -48,4 +48,39 @@ def thump(sec=.7):
     t = np.arange(int(R * sec)) / R; p = 2 * np.pi * np.cumsum(38 + 70 * np.exp(-t * 30)) / R
     return np.exp(-t * 8) * np.sin(p) + band(rng.standard_normal(len(t)), 80, 500) * np.exp(-t * 35) * 1.5
 
-if __name__ == '__main__': save('shotsonic', sonic(), .6); save('shotplasma', plasma(), .7); save('shotgas', tube(), .6); save('gas', hiss(), .35); save('thump', thump()); save('wind', wind(), .5); save('wormsign', sign()); save('wormroar', roar())
+def blade(sec=.45):
+    t = np.arange(int(R * sec)) / R; w = rng.standard_normal(len(t))
+    swish = band(w, 900, 6500) * np.exp(-((t - .07) / .045) ** 2) * 2
+    ring = sum(a * np.sin(2 * np.pi * f * t) for f, a in ((2310, .5), (3470, .35), (5120, .2))) * np.exp(-np.maximum(t - .1, 0) * 14) * (t > .1) * .5
+    return swish + ring + band(w, 90, 500) * np.exp(-np.maximum(t - .1, 0) * 40) * (t > .1) * 2
+
+def dart(sec=.3):
+    t = np.arange(int(R * sec)) / R; w = rng.standard_normal(len(t))
+    return np.minimum(t / .004, 1) * (band(w, 1500, 8000) * np.exp(-t * 26) + np.sin(2 * np.pi * (900 * t - 1100 * t * t)) * np.exp(-t * 30) * .6)
+
+def leap(sec=.7):
+    t = np.arange(int(R * sec)) / R; w = rng.standard_normal(len(t))
+    return band(w, 250, 1100) * np.exp(-((t - .18) / .13) ** 2) * 1.6 + band(w, 1100, 4200) * np.exp(-((t - .3) / .11) ** 2) + band(w, 60, 260) * np.exp(-t * 22) * 2
+
+def shield_up(sec=1.5):
+    t = np.arange(int(R * sec)) / R; f = 95 + 130 * (1 - np.exp(-t * 3.5)); p = 2 * np.pi * np.cumsum(f) / R
+    hum = np.sin(p) + .6 * np.sin(2 * p + .8 * np.sin(2 * np.pi * 5 * t)) + .35 * np.sin(3.01 * p) + .2 * np.sin(5 * p)
+    return np.minimum(t / .08, 1) * np.minimum((sec - t) / .6, 1) * (hum + band(rng.standard_normal(len(t)), 2500, 7000) * .5 * np.exp(-t * 5))
+
+def shield_hit(sec=.5):
+    t = np.arange(int(R * sec)) / R; p = 2 * np.pi * np.cumsum(260 + 520 * np.exp(-t * 18)) / R
+    return np.minimum(t / .003, 1) * np.exp(-t * 11) * (np.sin(p) + .5 * np.sin(1.51 * p) + band(rng.standard_normal(len(t)), 1800, 6000) * .9 * np.exp(-t * 20))
+
+def shimmer(sec=1.1):
+    t = np.arange(int(R * sec)) / R; x = np.zeros(len(t))
+    for i, f in enumerate((880, 1046, 1318, 1568, 2093, 1760)):
+        q = t - i * .07; x += (q > 0) * np.sin(2 * np.pi * f * q * (1 + .004 * np.sin(2 * np.pi * 7 * t))) * np.minimum(np.maximum(q, 0) / .03, 1) * np.exp(-np.maximum(q, 0) * 5)
+    return x * .6 + band(rng.standard_normal(len(t)), 3000, 9000) * np.exp(-((t - .35) / .25) ** 2) * .5
+
+HERO = dict(shotblade=(blade, .55), shotdart=(dart, .45), leap=(leap, .6), shieldup=(shield_up, .55), shieldhit=(shield_hit, .45), shimmer=(shimmer, .4))
+
+if __name__ == '__main__':
+    import sys
+    for n in (sys.argv[1:] or HERO): save(n, HERO[n][0](), HERO[n][1])      # names of hero sounds make only those
+    if sys.argv[1:]: sys.exit()
+    save('shotsonic', sonic(), .6); save('shotplasma', plasma(), .7); save('shotgas', tube(), .6); save('gas', hiss(), .35); save('thump', thump()); save('wind', wind(), .5); save('wormsign', sign()); save('wormroar', roar())

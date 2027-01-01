@@ -6,10 +6,17 @@ extends Node2D
 const COUNT := 9
 const SIDES: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
 var world: World
+var side: Side                          ## who looks at it
+var _slabs := {}                        ## tile -> side, as far as the player has seen them
+var _count := -1
 
 
-func setup(w: World) -> void:
+func setup(w: World, who: Side) -> void:
 	world = w
+	side = who
+	w.sight.looked.connect(func(s: Side):
+		if s == side:
+			_look())
 	z_index = -95
 	world.paved.connect(queue_redraw)
 	world.upgraded.connect(func(_s): queue_redraw())
@@ -29,21 +36,40 @@ func _process(_dt: float) -> void:
 		queue_redraw()
 
 
-func _draw() -> void:
+## With fog of war only slabs and buildings that were seen are drawn.
+func _look() -> void:
 	for c: Vector2i in world.concrete:
-		var t := tile(world.concrete[c].house, c)
+		if not _slabs.has(c) and (world.concrete[c] == side or world.sight.sees(side, c)):
+			_slabs[c] = world.concrete[c]
+	var now := _slabs.size() + 10000 * _standing().size()
+	if now != _count:
+		_count = now
+		queue_redraw()
+
+
+func _standing() -> Array:
+	return world.buildings.filter(func(b): return b.side == side) + world.sight.enemy_buildings(side)
+
+
+func _draw() -> void:
+	if world.sight.on:
+		_look()
+	var concrete := _slabs if world.sight.on else world.concrete
+	var standing := _standing()
+	for c: Vector2i in concrete:
+		var t := tile(concrete[c].house, c)
 		draw_texture_rect(t, Rect2(Iso.center_on_screen(c) - t.get_size() / 4.0, t.get_size() / 2.0), false)
-	for c: Vector2i in world.concrete:       # sand blown across, more of it at the edge
-		var edge := SIDES.any(func(n): return not world.concrete.has(c + n))
+	for c: Vector2i in concrete:             # sand blown across, more of it at the edge
+		var edge := SIDES.any(func(n): return not concrete.has(c + n))
 		var pick := posmod(hash(c * 7 + Vector2i(3, 5)), 36)
 		if pick % (4 if edge else 9) == 0:
 			var t := Art.texture("sand/drift%d" % (1 + posmod(hash(c), 6)))
 			draw_texture_rect(t, Rect2(Iso.center_on_screen(c) - t.get_size() / 4.0, t.get_size() / 2.0), false)
-	for b in world.buildings:
+	for b: Building in standing:
 		if not Catalog.paves(b.side.house):
 			var t := Art.texture("sand/patch_%dx%d" % [b.def.foot.x, b.def.foot.y])
 			draw_texture_rect(t, Rect2(Iso.to_screen(b.middle()) - t.get_size() / 4.0, t.get_size() / 2.0), false)
-	for b in world.buildings:                # shadows fall on slabs and sand alike
+	for b: Building in standing:             # shadows fall on slabs and sand alike
 		var title := Art.of(b)
 		var art: Dictionary = Art.all().buildings[title]
 		if art.get("shadow", false):

@@ -4,6 +4,7 @@ extends Node2D
 
 const RISE := 1.65                     ## seconds in which a new building unfolds
 var building: Building
+var harm := Damage.new()               ## smoke and flames on it
 var game: Game
 var art: Dictionary
 var texture: Texture2D

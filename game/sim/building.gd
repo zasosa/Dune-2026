@@ -10,6 +10,8 @@ var hp := 0.0
 var full := 1.0                      ## health when undamaged
 var alive := true
 var age := 0.0
+var dark := 0.0                      ## seconds a power plant gives nothing
+var stopped := 0.0                   ## seconds a factory or barracks stands still
 var repairing := false
 var reload := 0.0
 var target: RefCounted
@@ -20,6 +22,7 @@ var line: Array[Unit] = []           ## harvesters waiting for the door
 var pads: Array = []                 ## aircraft on, or on their way to, each landing pad; null where free
 var strips: Array[Rect2] = []        ## outline on the screen
 var bounds := Rect2()
+var known_by := {}                   ## sides that have seen it; only counts with fog of war
 var blocked := {}                    ## unit kind -> tiles this building closes
 
 

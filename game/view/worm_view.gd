@@ -22,14 +22,19 @@ func setup(w: Worm, g: Game) -> void:
 
 func _process(dt: float) -> void:
 	position = Iso.to_screen(worm.pos) + Vector2(0, 2)      # just in front of its prey
-	visible = worm.state == Worm.State.STRIKE
+	var open := game.sees(worm.pos)
+	visible = worm.state == Worm.State.STRIKE and open
+	ridge.visible = open
 	_dust -= dt
-	if worm.visible() and worm.state != Worm.State.STRIKE and _dust <= 0.0:
+	if worm.visible() and worm.state != Worm.State.STRIKE and _dust <= 0.0 and open:
 		var hunting := worm.state == Worm.State.HUNT
 		_dust = 0.05 if hunting else 0.14
+		if worm.state == Worm.State.CALLED:      # the sand shakes, more and more
+			hunting = true
+			_dust = 0.03 + 0.02 * worm.clock
 		var side := randf_range(-0.42, 0.42)
 		spray.throw(Iso.to_screen(worm.pos + Vector2.from_angle(worm.heading + PI / 2) * side), Vector2(randf_range(-26, 26), randf_range(-14, 6)), randf_range(40, 95) if hunting else randf_range(20, 50), randf_range(10, 24))
-	if worm.state == Worm.State.STRIKE and _was != Worm.State.STRIKE:
+	if worm.state == Worm.State.STRIKE and _was != Worm.State.STRIKE and open:
 		for i in 14:
 			var w := randf() * TAU
 			var fast := randf_range(30, 190)
@@ -42,6 +47,12 @@ func _process(dt: float) -> void:
 		game.unit_views[worm.prey].visible = worm.clock < 0.27 or worm.clock > Worm.BITE
 	_was = worm.state
 	queue_redraw()
+	if worm.caller and worm.state == Worm.State.AWAY:      # came only for this
+		set_process(false)
+		get_tree().create_timer(6.0, false).timeout.connect(func():
+			ridge.queue_free()
+			spray.queue_free()
+			queue_free())
 
 
 func _draw() -> void:

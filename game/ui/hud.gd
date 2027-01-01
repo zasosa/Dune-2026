@@ -138,6 +138,9 @@ func _ready() -> void:
 	clock.add_theme_color_override("font_color", Look.CREAM)
 	plate.add_child(clock)
 	root.add_child(plate)
+	var power_button := PowerButton.new()
+	power_button.game = game
+	root.add_child(power_button)
 	open_tab("buildings")
 	_shown = game.me.credits
 
@@ -222,12 +225,19 @@ func _describe() -> void:
 	if one:
 		info_title.text = one.def.name + ("" if one.side == game.me else " (%s)" % Catalog.HOUSES[one.side.house].name)
 		info_text.text = "Health %d of %d" % [ceili(one.hp), one.max_hp()]
-		if one is Unit and one.kind == "harvester" and one.side == game.me:
+		if one is Building and not game.world.sight.sees_building(game.me, one):
+			info_text.text = "Out of sight"
+		elif one is Unit and one.kind == "harvester" and one.side == game.me:
 			info_text.text += "\nLoad %d%%. %s" % [int(one.cargo), {"seek": "Looking for spice", "go": "On its way to the spice", "fill": "Harvesting", "return": "Going back", "wait": "Waiting for a free refinery", "dock": "Going to the refinery", "unload": "Unloading", "flee": "Waiting for the worm to leave"}[one.job] if one.order == Unit.Order.HARVEST else "Right click spice to harvest"]
 			if one.carried:
 				info_text.text = info_text.text.get_slice("\n", 0) + "\nLoad %d%%. Under a carryall" % int(one.cargo)
 		elif one is Unit and one.def.traits.has("calls_worm") and one.side == game.me:
 			info_text.text += "\nBeating for %d more seconds" % ceili(one.planted) if one.planted > 0.0 else "\nClick it again or press D to plant it in open sand."
+		elif Heroes.is_hero(one) and one.side == game.me:
+			if game.world.heroes.power_of(one) != "disguise":
+				info_text.text += "\n%s: %s. Press Q" % [PowerButton.NAMES[game.world.heroes.power_of(one)], PowerButton.state(one).to_lower()]
+			else:
+				info_text.text += "\n" + ("Can enter a building in %d s" % ceili(one.door_wait) if one.door_wait > 0.0 else "Right click an enemy building to slip in")
 		elif one is Unit and one.gassed > 0.0:
 			info_text.text += "\nUnder gas for %d more seconds" % ceili(one.gassed)
 		elif one is Unit and one.side == game.me and one.def.traits.has("hidden_beyond"):

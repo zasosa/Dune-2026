@@ -1,13 +1,13 @@
 """Spoken replies and the announcer, made with the Kokoro speech model (weights Apache 2.0, https://github.com/hexgrad/kokoro).
    Needs kokoro-onnx, scipy, ffmpeg and the files kokoro-v1.0.onnx and voices-v1.0.bin:
-   python3 tools/make_voices.py kokoro-v1.0.onnx voices-v1.0.bin"""
+   python3 tools/make_voices.py kokoro-v1.0.onnx voices-v1.0.bin [names of announcer lines, to make only those]"""
 import os, subprocess, sys
 import numpy as np
 from scipy.signal import butter, sosfilt, resample_poly
 from kokoro_onnx import Kokoro
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../game/sounds/voice'); rng = np.random.default_rng(2)
 
-ANNOUNCER = dict(built='Construction complete.', upgraded='Upgrade complete.', unit_ready='Unit ready.', harvester_ready='Harvester ready.',
+ANNOUNCER = dict(built='Construction complete.', upgraded='Upgrade complete.', unit_ready='Unit ready.', hero_ready='Your hero has arrived.', hero_enemy='An enemy hero has been sighted.', hero_lost='We have lost our hero.', harvester_ready='Harvester ready.',
     base_attacked='Our base is under attack.', harvester_attacked='Our harvester is under attack.', unit_lost='Unit lost.', building_lost='We have lost a building.',
     enemy_building='Enemy building destroyed.', enemy_beaten='An enemy has been defeated.', wormsign='Warning. Wormsign!', swallowed='A sandworm took one of our units.',
     low_power='Power is low.', no_credits='We need more credits.', won='Victory. The desert is ours.', lost='Our base has fallen.')
@@ -40,8 +40,11 @@ def radio(x, r, grit):
 
 def main():
     k = Kokoro(sys.argv[1], sys.argv[2]); os.makedirs(OUT, exist_ok=True)
+    only = sys.argv[3:]
     for n, t in ANNOUNCER.items():
+        if only and n not in only: continue
         x, r = k.create(t, voice='bf_isabella', speed=1.0, lang='en-gb'); save(f'announcer_{n}', trim(x), r)
+    if only: return
     for h, (soldier, crew, pitch, grit) in HOUSES.items():
         for group, texts in LINES.items():
             for i, t in enumerate(texts, 1):

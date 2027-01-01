@@ -2,7 +2,7 @@ class_name Menu
 extends Control
 ## Title screen: a slow view over the map, then the choice of house and difficulty.
 
-signal chosen(house: String, opponents: int, level: String, map_name: String, worms: bool)
+signal chosen(house: String, opponents: int, level: String, map_name: String, worms: bool, fog: bool)
 
 const FIRST := "twin_plateaus"
 const MAP := "six_citadels"                ## shown behind the menu
@@ -158,6 +158,7 @@ func _houses() -> void:
 			numbers[n] = str(n)
 		_choice(v, "Opponents", numbers, opponents, func(n): opponents = n)
 	_choice(v, "Sandworms", {true: "On", false: "Off"}, sound.worms, func(k): sound.worms = k; sound.apply())
+	_choice(v, "Fog of war", {true: "On", false: "Off"}, sound.fog, func(k): sound.fog = k; sound.apply())
 	var cards := HBoxContainer.new()
 	cards.add_theme_constant_override("separation", 16)
 	v.add_child(cards)
@@ -225,7 +226,7 @@ func _house_card(h: String) -> Control:
 	b.add_theme_stylebox_override("normal", PaintedFrame.of(h, "card", Vector2(14, 14), 0.8))
 	b.add_theme_stylebox_override("hover", PaintedFrame.of(h, "card_hover", Vector2(14, 14), 0.8))
 	b.add_theme_stylebox_override("pressed", PaintedFrame.of(h, "card_ready", Vector2(14, 14), 0.8))
-	b.pressed.connect(func(): sound.play("menuclick"); chosen.emit(h, opponents, level, map_name, sound.worms))
+	b.pressed.connect(func(): sound.play("menuclick"); chosen.emit(h, opponents, level, map_name, sound.worms, sound.fog))
 	var v := VBoxContainer.new()
 	v.set_anchors_preset(Control.PRESET_FULL_RECT)
 	v.offset_left = 24; v.offset_right = -22; v.offset_top = 20; v.offset_bottom = -18

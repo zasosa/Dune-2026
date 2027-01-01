@@ -24,7 +24,7 @@ BUILDINGS = dict(yard=(0, 0, 3, 3, .86), refinery=(1, 0, 3, 3, .86), works=(2, 0
 VEHICLES = dict(tank=('tank', True, .68, 20), launcher=('salvo', True, .72, 28), buggy=('raid', False, .68, 16), harvester=('haul', False, .62, 20))
 SOLDIERS = dict(rifleman=('troop', 1.0, 18), rocketeer=('lance', 1.0, 18))
 # units only one house has; make_assets.py units NAME... packs just these and the effects
-SPECIALS = dict(sonic_tank='i', devastator='k', deviator='v', saboteur='v', fedaykin='t', thumper='t', rocket_buggy='t', sand_crawler='t')
+SPECIALS = dict(sonic_tank='i', devastator='k', deviator='v', saboteur='v', fedaykin='t', thumper='t', rocket_buggy='t', sand_crawler='t', muaddib='t', feyd='k', duncan='i', dancer='v')
 DROPPED = ('ttank', 'tlauncher', 'trocketeer', 'vlauncher')      # drawn once, but these houses do not have them
 UNIT_CELL = dict(tank=(0, 2), buggy=(1, 2), harvester=(2, 2), rifleman=(3, 2), launcher=(0, 3))
 
@@ -193,6 +193,7 @@ def final_unit(h, n, path):
     parts = {'body': '', 'body_shadow': '_shadow'} if soldier else {'body': '_hull', 'body_shadow': '_hull_shadow', 'turret': '_turret', 'turret_shadow': '_turret_shadow'}
     parts = {k: cut(path + v + '.png') for k, v in parts.items() if os.path.exists(path + v + '.png')}
     if soldier and 'fall' in d: parts |= {'fall': cut(path + '_fall.png'), 'fall_shadow': cut(path + '_fall_shadow.png')}
+    if soldier and 'power' in d: parts |= {k: cut(path + v) for k, v in (('power', '_power.png'), ('power_shadow', '_power_shadow.png'))}      # a hero's gesture
     if os.path.exists(path + '_run.png') and 'phases' in d: parts['run'] = cut(path + '_run.png')
     facings = d.get('facings', 8 if soldier else 32); row = len(parts['body']) // facings
     size = .5 if soldier else .45                 # at .5 a tank's barrel would reach the next tile
@@ -201,13 +202,14 @@ def final_unit(h, n, path):
         c = d['columns']; o |= dict(row=row, walk=c['walk'], fire=c['fire'] if isinstance(c['fire'], list) else [c['fire']], idle=c.get('idle', [c['stand']]), cycle=d.get('cycle_tiles', 1.2))
         o['idle'] = o['idle'] if isinstance(o['idle'], list) else [o['idle']]; o['idle_fps'] = d.get('idle_fps', 4)
         if 'fall' in d: o['fall'] = len(parts['fall']) // facings
+        if 'power' in d: o['power'] = d['power']
     if 'run' in parts: o |= dict(phases=d['phases'], pitch=d['pitch_tiles'])
     for k, f in parts.items():
         half = 'shadow' in k                      # soft shadows at half size need a quarter of the memory
         if half:
             fh, fw = f.shape[1] // 2, f.shape[2] // 2; g = f[:, :fh * 2, :fw * 2].astype(np.uint16)
             f = ((g[:, ::2, ::2] + g[:, 1::2, ::2] + g[:, ::2, 1::2] + g[:, 1::2, 1::2] + 2) // 4).astype(np.uint8)
-        m = pack(f, bbox(f), o['fall'] if 'fall' in k else row if soldier else 8 if len(f) <= 64 else 16, f'{OUT}/units/{h}_{n}_{k}.png'); z = 2 if half else 1; m['offset'] = [m['corner'][0] * z - ax, m['corner'][1] * z - ay]; del m['corner']; m['zoom'] = z; o['sheets'][k] = m
+        m = pack(f, bbox(f), len(f) // facings if 'fall' in k or 'power' in k else row if soldier else 8 if len(f) <= 64 else 16, f'{OUT}/units/{h}_{n}_{k}.png'); z = 2 if half else 1; m['offset'] = [m['corner'][0] * z - ax, m['corner'][1] * z - ay]; del m['corner']; m['zoom'] = z; o['sheets'][k] = m
     x0, y0, x1, y1 = bbox(parts['body']); hw = max(ax - x0, x1 - ax); top, low = y0 - ay, y1 - ay
     if 'scoop' in d:                              # digs while it harvests; every phase belongs to the unit's outline
         s = d['scoop']; (w, hh), c = s['frame'], s['columns']; file = f"{os.path.dirname(path)}/{s['sheet']}"
@@ -226,6 +228,7 @@ def final_unit(h, n, path):
     if 'set_down' in d: o['set_down'] = [[round(px - ax, 1), round(py - ay, 1)] for px, py in d['set_down']]
     if 'muzzle' in d: o['muzzle'] = [[[px - ax, py - ay] for px, py in (m if isinstance(m[0], list) else [m])] for m in d['muzzle']]
     o['box'] = [round(float(v) * size, 1) for v in (-hw, top, 2 * hw, low - top)]
+    if os.path.exists(path + '_power_icon.png'): shutil.copy(path + '_power_icon.png', f'{OUT}/icons/{h}_{n}_power.png')
     if os.path.exists(path + '_icon.png'): shutil.copy(path + '_icon.png', f'{OUT}/icons/{h}_{n}.png')
     elif n in UNIT_CELL: icon(lift(h, *UNIT_CELL[n]), h, n)
     else:                                          # facing the viewer
@@ -292,7 +295,7 @@ def effects():
     e = json.load(open(f'{SRC}/effects/effects.json')); o = {}
     for n, d in e['effects'].items():
         shutil.copy(f"{SRC}/effects/{d['sheet']}", f'{OUT}/effects/{n}.png')
-        o[n] = dict(size=d['frame'], cols=d['columns'], frames=d['frames'], fps=d['fps'], anchor=d['anchor'], scale=e['scale'], add=d.get('add', False))
+        o[n] = dict(size=d['frame'], cols=d['columns'], frames=d['frames'], fps=d['fps'], anchor=d['anchor'], scale=e['scale'], add=d.get('add', False), **({'facings': d['facings']} if 'facings' in d else {}))
     return o
 
 

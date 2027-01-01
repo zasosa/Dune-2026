@@ -9,9 +9,9 @@ const SOUNDS := "user://sounds"
 const KINDS := ["ogg", "mp3", "wav", "voc"]
 const PIECES := {"menu": ["music_theme"], "game": ["music_erg", "music_iron", "music_spice", "music_raid"]}
 const HOUSES := {"i": "atreides", "k": "harkonnen", "v": "ordos", "t": "fremen"}
-const EFFECTS := ["shotrifle", "shotcannon", "shotrocket", "shotsonic", "shotplasma", "shotgas", "gas", "thump", "boomsmall", "boomlarge", "infdie", "buildingslam", "creditup", "creditdown", "menuclick", "ackselect", "ackmove", "wormsign", "wormroar", "wind"]
+const EFFECTS := ["shotrifle", "shotcannon", "shotrocket", "shotsonic", "shotplasma", "shotgas", "gas", "thump", "boomsmall", "boomlarge", "infdie", "buildingslam", "creditup", "creditdown", "menuclick", "ackselect", "ackmove", "wormsign", "wormroar", "wind", "shotblade", "shotdart", "leap", "shieldup", "shieldhit", "shimmer"]
 const REPLIES := ["soldier_select", "soldier_move", "soldier_attack", "vehicle_select", "vehicle_move", "vehicle_attack", "harvester_select", "harvester_move", "harvester_gather"]
-const REPORTS := ["built", "upgraded", "unit_ready", "harvester_ready", "base_attacked", "harvester_attacked", "unit_lost", "building_lost", "enemy_building", "enemy_beaten", "wormsign", "swallowed", "low_power", "no_credits", "won", "lost"]
+const REPORTS := ["built", "upgraded", "hero_ready", "hero_enemy", "hero_lost", "unit_ready", "harvester_ready", "base_attacked", "harvester_attacked", "unit_lost", "building_lost", "enemy_building", "enemy_beaten", "wormsign", "swallowed", "low_power", "no_credits", "won", "lost"]
 
 var players: Array[AudioStreamPlayer] = []
 var tune := AudioStreamPlayer.new()
@@ -21,6 +21,7 @@ var air := AudioStreamPlayer.new()     ## the wind
 var music_level := 0.6
 var sound_level := 0.8
 var voice_level := 0.8
+var fog := true                        ## the same for fog of war
 var worms := true                      ## last choice in the menu
 var mine: Array[String] = []           ## the player's own music
 var swaps := {}                        ## name -> files of the player that replace it
@@ -38,6 +39,7 @@ func _ready() -> void:
 		sound_level = c.get_value("sound", "effects", sound_level)
 		voice_level = c.get_value("sound", "voices", voice_level)
 		worms = c.get_value("battle", "worms", true)
+		fog = c.get_value("battle", "fog", true)
 		Wind.on = c.get_value("view", "wind", true)
 	for p in [tune, mouth, tower, air]:
 		add_child(p)
@@ -69,6 +71,7 @@ func apply() -> void:
 	c.set_value("sound", "effects", sound_level)
 	c.set_value("sound", "voices", voice_level)
 	c.set_value("battle", "worms", worms)
+	c.set_value("battle", "fog", fog)
 	c.set_value("view", "wind", Wind.on)
 	c.save(FILE)
 	if not Wind.on:

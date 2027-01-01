@@ -54,6 +54,9 @@ func status() -> String:
 		return "Needs " + Catalog.info(need[0]).get("short", Catalog.title(need[0]))
 	var line: Array = side.lines[side.line_of(kind)]
 	var mine := side.count(kind)
+	var gone := "" if Catalog.by_yard(kind) else world.heroes.why_not_train(side, kind)
+	if gone != "":
+		return gone
 	if mine > 0:
 		var first: bool = line[0].kind == kind
 		if first and line[0].ready:
@@ -67,7 +70,7 @@ func status() -> String:
 func _draw() -> void:
 	var def := Catalog.info(kind, side.house)
 	var line: Array = side.lines[side.line_of(kind)]
-	var open := world.missing(side, kind).is_empty() and not _done()
+	var open := world.missing(side, kind).is_empty() and not _done() and (Catalog.by_yard(kind) or world.heroes.why_not_train(side, kind) == "")
 	var mine := side.count(kind)
 	var active: bool = mine > 0 and line[0].kind == kind
 	var ready: bool = active and line[0].ready

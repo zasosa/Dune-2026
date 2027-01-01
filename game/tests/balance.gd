@@ -1,6 +1,8 @@
 extends SceneTree
 ## Lets the houses fight each other with the rules and numbers of the game: random armies of equal cost on open ground.
 ## godot --headless --path game -s res://tests/balance.gd -- CREDITS RADAR(0/1) FIGHTS SEED PAIRS...   e.g. 3000 1 40 1 ik tv
+## HEROES=both, one (only the first house) or none (the default): heroes come on top of the army.
+## HEROES=paid takes their price out of the first house's army instead.
 var rng := RandomNumberGenerator.new()
 
 func army(h: String, credits: float, radar: bool) -> Array:
@@ -9,7 +11,7 @@ func army(h: String, credits: float, radar: bool) -> Array:
 	var total := 0.0
 	for k: String in Catalog.units(h):
 		var d := Catalog.info(k, h)
-		if d.shot != "" and not d.shot in ["siege", "charge"] and (radar or not "radar" in d.needs):
+		if d.shot != "" and not d.traits.has("hero") and d.from != "airfield" and not d.shot in ["siege", "charge"] and (radar or not "radar" in d.needs):
 			pool.append(k)
 			share.append(-log(maxf(rng.randf(), 1e-6)))
 			total += share[-1]
@@ -61,8 +63,13 @@ func _initialize() -> void:
 		var win := 0.0
 		var score := 0.0
 		for f in int(a[2]):
-			var one := army(a[i][0], float(a[0]), a[1] == "1")
+			var with := OS.get_environment("HEROES")
+			var one := army(a[i][0], float(a[0]) - (1000.0 if with == "paid" else 0.0), a[1] == "1")
 			var two := army(a[i][1], float(a[0]), a[1] == "1")
+			if with in ["both", "one", "paid"]:
+				one.append(Heroes.hero_of(a[i][0]))
+			if with == "both":
+				two.append(Heroes.hero_of(a[i][1]))
 			var w := World.new()
 			w.setup(flat["s" if f % 2 else "r"], [a[i][0], a[i][1]], 0.0, f + 1)
 			for b in w.buildings.duplicate():
@@ -88,6 +95,10 @@ func _initialize() -> void:
 			var t := 0.0
 			while t < 110.0:
 				w.step(1.0 / 12.0)
+				if int(t * 12.0) % 6 == 0:
+					for u in w.units:
+						if Heroes.is_hero(u):
+							HeroBrain.think(w, u)
 				t += 1.0 / 12.0
 				if int(t / 6.0) != int((t - 1.0 / 12.0) / 6.0):          # nobody stands around while enemies are left
 					for sd in w.sides:

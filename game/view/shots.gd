@@ -3,6 +3,7 @@ extends Node2D
 ## Draws everything in flight.
 
 var world: World
+var game: Game
 var trail: Node2D
 var _puff := 0.0
 
@@ -19,9 +20,13 @@ func _process(dt: float) -> void:
 	if _puff <= 0.0:
 		_puff = 0.045
 		for s in world.shots:
-			if s.kind in ["rocket", "siege"]:
+			if s.kind in ["rocket", "siege"] and in_sight(s):
 				trail.add_child(Fx.make("puff", _place(s), 0.6, 16.0))
 	queue_redraw()
+
+
+func in_sight(s: Dictionary) -> bool:
+	return game == null or game.sees(s.from.lerp(s.to, clampf(s.age / s.flight, 0.0, 1.0)))
 
 
 static func _place(s: Dictionary) -> Vector2:
@@ -47,7 +52,7 @@ static func _sheet(on: CanvasItem, title: String, p: Vector2, facing: float, tin
 func _draw() -> void:
 	for s in world.shots:
 		var body: String = {"shell": "shell", "rocket": "rocket", "siege": "rocket", "gas": "gas", "sonic": "sonic", "plasma": "plasma"}.get(s.kind, "")
-		if body != "":
+		if body != "" and in_sight(s):
 			var t: float = s.age / s.flight
 			_sheet(self, body, _place(s), (s.to - s.from).angle(), Color(1, 1, 1, smoothstep(0.0, 0.08, t) * (1.0 - smoothstep(0.85, 1.0, t))) if s.kind == "sonic" else Color.WHITE)
 
@@ -61,6 +66,11 @@ class Shine extends Node2D:
 
 	func _draw() -> void:
 		for s in shots.world.shots:
-			if s.kind in ["gas", "sonic"]:
+			if s.kind in ["gas", "sonic", "blade"] or not shots.in_sight(s):
+				continue
+			if s.kind == "dart":
+				var green: bool = s.side.house == "v"
+				var sheet := "dart_green" if green else "dart"
+				Shots._sheet(self, sheet if Art.all().effects.has(sheet) else "bullet", Shots._place(s), (s.to - s.from).angle(), Color.WHITE if Art.all().effects.has(sheet) else Color(0.6, 1.0, 0.5))
 				continue
 			Shots._sheet(self, {"plasma": "plasma_glow", "siege": "rocket_fire", "bullet": "bullet", "shell": "shell_trail", "rocket": "rocket_fire"}[s.kind], Shots._place(s), (s.to - s.from).angle())
