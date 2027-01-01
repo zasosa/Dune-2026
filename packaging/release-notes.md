@@ -1,3 +1,9 @@
+Fixed in 0.11.1:
+
+- **Selecting several units** works again. In 0.11.0 a box drawn with the mouse selected no ground units.
+- Quick Shift-clicks on different units add each of them, and no longer count as a double-click.
+- A box may end over the side panel.
+
 New in 0.11.0:
 
 - **Construction Yard levels.** Level 2 (500 credits, needs the Radar Post) opens the Airfield, siege units and 3x3 concrete. Level 3 (1,000 credits, needs the Vehicle Works) opens the special unit of your house. The yard builds nothing else meanwhile, looks different on each level, and keeps its level.

@@ -33,6 +33,7 @@ var placing := ""
 var tool := ""                         ## "attack", "sell" or "repair"
 var drag_from := Vector2.INF
 var drag_to := Vector2.INF
+var _drag_at := Vector2.ZERO            ## the same corner in window pixels, so the box follows when the map scrolls
 var hovered: RefCounted
 var groups := {}
 var site := Vector2i(-99, -99)         ## chosen place that own units are still clearing
@@ -44,6 +45,8 @@ var _alarm := -99.0
 var _low := false
 var _broke := false
 var _last_click := -9.0
+var _last_what: RefCounted
+var _last_at := Vector2.ZERO
 var _last_group := [-1, -9.0]
 const FLASH := {"bullet": 0.55, "shell": 1.15, "rocket": 0.9, "siege": 1.3, "plasma": 1.3, "gas": 0.8}
 const BANG := {"bullet": "shotrifle", "shell": "shotcannon", "rocket": "shotrocket", "siege": "shotrocket", "plasma": "shotplasma", "sonic": "shotsonic", "gas": "shotgas"}
@@ -241,6 +244,10 @@ func _process(dt: float) -> void:
 	ground.show_area(camera.area())
 	_wait_for_site(dt)
 	_watch_base()
+	if drag_from != Vector2.INF:
+		drag_to = _on_map(_drag_at)
+		if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):      # let go while the game was paused
+			drag_from = Vector2.INF
 	selected = selected.filter(func(u): return u.alive and u.side == me)
 	if chosen and not chosen.alive:
 		chosen = null
@@ -533,6 +540,26 @@ func _under(p: Vector2) -> RefCounted:
 	return world.taken.get(Vector2i(Iso.to_grid(p).floor()))
 
 
+## A box that is being drawn hears the mouse first, so it also ends when the button goes up over the side panel.
+func _input(e: InputEvent) -> void:
+	if drag_from == Vector2.INF:
+		return
+	if e is InputEventMouseMotion:
+		_drag_at = e.position
+		drag_to = _on_map(_drag_at)
+	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not e.pressed:
+		_drag_at = e.position
+		drag_to = _on_map(_drag_at)
+		if world.over:
+			drag_from = Vector2.INF
+		else:
+			_finish_drag(e.shift_pressed)
+
+
+func _on_map(p: Vector2) -> Vector2:
+	return get_canvas_transform().affine_inverse() * p
+
+
 func _unhandled_input(e: InputEvent) -> void:
 	if world.over:
 		return
@@ -550,12 +577,9 @@ func _unhandled_input(e: InputEvent) -> void:
 			elif tool != "":
 				_use_tool()
 			else:
-				drag_from = get_global_mouse_position()
+				_drag_at = e.position
+				drag_from = _on_map(_drag_at)
 				drag_to = drag_from
-		elif left and drag_from != Vector2.INF:
-			_finish_drag(e.shift_pressed)
-	elif e is InputEventMouseMotion and drag_from != Vector2.INF:
-		drag_to = get_global_mouse_position()
 	elif e is InputEventKey and e.pressed and not e.echo:
 		_key(e)
 
@@ -649,8 +673,13 @@ func _finish_drag(add: bool) -> void:
 	if r.size.length() * camera.zoom.x < 8.0:
 		_click(add)
 		return
-	var found: Array = world.air.filter(func(a): return a.side == me and r.has_point(unit_views[a].middle_on_screen()))
-	found.append_array(world.units.filter(func(u): return u.side == me and not u.carried and r.intersects(Rect2(Iso.to_screen(u.pos) - Vector2(12, 22), Vector2(24, 26)))))
+	var found: Array[Unit] = []              # both kinds go in here; a filtered list of aircraft would refuse ground units
+	for a in world.air:
+		if a.side == me and r.has_point(unit_views[a].middle_on_screen()):
+			found.append(a)
+	for u in world.units:
+		if u.side == me and not u.carried and r.intersects(Rect2(Iso.to_screen(u.pos) - Vector2(12, 22), Vector2(24, 26))):
+			found.append(u)
 	var fighters := found.filter(func(u): return u.armed())
 	if not fighters.is_empty():
 		found = fighters
@@ -662,10 +691,12 @@ func _finish_drag(add: bool) -> void:
 
 
 func _click(add: bool) -> void:
-	var what := _under(get_global_mouse_position())
+	var what := _under(drag_to)
 	var now := Time.get_ticks_msec() / 1000.0
-	var twice := now - _last_click < 0.35
+	var twice: bool = not add and now - _last_click < 0.35 and what is Unit and _last_what is Unit and what.kind == _last_what.kind and (what == _last_what or _last_at.distance_to(_drag_at) < 12.0)
 	_last_click = now
+	_last_what = what
+	_last_at = _drag_at
 	if what is Unit and what.side == me:
 		if not add and selected.size() == 1 and selected[0] == what and what.def.traits.has("calls_worm") and what.planted <= 0.0:
 			_plant([what])
